@@ -3,10 +3,32 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
-import { calculateAllNutritionTargets } from '@/utils/nutritionCalculations'
+import { upsertProfile } from '@/lib/profile'
 import type { ActivityLevel, Gender } from '@/utils/nutritionCalculations'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  CircleCheck,
+  LoaderCircle,
+  User,
+  Armchair,
+  Footprints,
+  Activity,
+  Flame,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 type OnboardingStep = 'gender' | 'age' | 'weight' | 'height' | 'activity' | 'summary' | 'loading'
+
+const activityOptions: { value: ActivityLevel; label: string; desc: string; icon: LucideIcon }[] = [
+  { value: 'sedentary', label: 'Sédentaire', desc: '< 1h activité/jour', icon: Armchair },
+  { value: 'light', label: 'Léger', desc: '1-3h activité/jour', icon: Footprints },
+  { value: 'moderate', label: 'Modéré', desc: '3-5h activité/jour (Footballeur)', icon: Activity },
+  { value: 'intense', label: 'Intense', desc: '> 5h activité/jour', icon: Flame },
+]
 
 export function OnboardingWizard() {
   const router = useRouter()
@@ -33,7 +55,7 @@ export function OnboardingWizard() {
     setError('')
     const steps: OnboardingStep[] = ['gender', 'age', 'weight', 'height', 'activity', 'summary']
     const currentIndex = steps.indexOf(step)
-    
+
     if (currentIndex < steps.length - 1) {
       setStep(steps[currentIndex + 1])
     }
@@ -42,7 +64,7 @@ export function OnboardingWizard() {
   const handlePrev = () => {
     const steps: OnboardingStep[] = ['gender', 'age', 'weight', 'height', 'activity', 'summary']
     const currentIndex = steps.indexOf(step)
-    
+
     if (currentIndex > 0) {
       setStep(steps[currentIndex - 1])
     }
@@ -53,90 +75,100 @@ export function OnboardingWizard() {
       setStep('loading')
       setError('')
 
-      // Get current user
+      // Vérifie la session
       const { data: { user }, error: authError } = await supabase.auth.getUser()
       if (authError || !user) {
         throw new Error('User not authenticated')
       }
 
-      // Calculate nutrition targets
-      const metrics = {
+      // Persiste le profil dans user_profiles (mode auto par défaut).
+      // Les objectifs sont recalculés à la lecture par le moteur pur.
+      await upsertProfile({
+        gender: gender as Gender,
         age: parseInt(age),
         weight_kg: parseFloat(weight),
         height_cm: parseInt(height),
-        gender: gender as Gender,
         activity_level: activityLevel as ActivityLevel,
-      }
-
-      const { error: authUpdateError } = await supabase.auth.updateUser({
-        data: {
-          gender: metrics.gender,
-          age: metrics.age,
-          weight_kg: metrics.weight_kg,
-          height_cm: metrics.height_cm,
-          activity_level: metrics.activity_level,
-        },
+        goal_mode: 'auto',
       })
-
-      if (authUpdateError) {
-        throw new Error(authUpdateError.message)
-      }
 
       // Redirect to dashboard
       router.push('/dashboard')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred')
+      // Les erreurs Supabase ne sont pas des Error : on extrait leur message.
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : 'Une erreur est survenue'
+      setError(message)
       setStep('summary')
     }
   }
+
+  const inputClass =
+    'h-14 w-full rounded-2xl border border-border bg-input/40 px-4 text-xl font-semibold text-foreground outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/40'
 
   // Render steps
   const renderStep = () => {
     switch (step) {
       case 'gender':
         return (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 mb-2">Quel est ton genre ?</h2>
-              <p className="text-sm text-slate-600">Cela permet de calculer ton BMR avec précision.</p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Quel est ton genre&nbsp;?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Pour calculer ton BMR avec précision.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { value: 'male', label: 'Homme', emoji: '👨' },
-                { value: 'female', label: 'Femme', emoji: '👩' },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => setGender(opt.value as Gender)}
-                  className={`p-4 rounded-xl border-2 transition ${
-                    gender === opt.value
-                      ? 'border-blue-600 bg-blue-50'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <div className="text-3xl mb-2">{opt.emoji}</div>
-                  <div className="font-semibold text-slate-900">{opt.label}</div>
-                </button>
-              ))}
+                { value: 'male', label: 'Homme' },
+                { value: 'female', label: 'Femme' },
+              ].map((opt) => {
+                const active = gender === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => setGender(opt.value as Gender)}
+                    className={cn(
+                      'flex flex-col items-center gap-3 rounded-2xl border-2 p-5 transition-all active:scale-[0.98]',
+                      active
+                        ? 'border-primary bg-primary/10'
+                        : 'border-border bg-secondary/40 hover:border-muted-foreground/40'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'grid size-12 place-items-center rounded-2xl transition-colors',
+                        active ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      <User className="size-6" strokeWidth={2.25} aria-hidden />
+                    </span>
+                    <span className="font-semibold text-foreground">{opt.label}</span>
+                  </button>
+                )
+              })}
             </div>
           </div>
         )
 
       case 'age':
         return (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 mb-1">Quel âge as-tu ?</h2>
-              <p className="text-sm text-slate-600">Entre 15 et 100 ans</p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Quel âge as-tu&nbsp;?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Entre 15 et 100 ans</p>
             </div>
             <input
               type="number"
+              inputMode="numeric"
               min="15"
               max="100"
               value={age}
               onChange={(e) => setAge(e.target.value)}
               placeholder="25"
-              className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-blue-600 outline-none text-lg"
+              className={inputClass}
               autoFocus
             />
           </div>
@@ -144,74 +176,91 @@ export function OnboardingWizard() {
 
       case 'weight':
         return (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 mb-1">Quel est ton poids ?</h2>
-              <p className="text-sm text-slate-600">En kilogrammes</p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Quel est ton poids&nbsp;?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">En kilogrammes</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2.5">
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
                 placeholder="75"
-                className="flex-1 px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-blue-600 outline-none text-lg"
+                className={inputClass}
                 autoFocus
               />
-              <div className="px-4 py-3 bg-slate-100 rounded-xl font-semibold text-slate-600">kg</div>
+              <div className="grid h-14 shrink-0 place-items-center rounded-2xl bg-secondary px-5 font-semibold text-muted-foreground">
+                kg
+              </div>
             </div>
           </div>
         )
 
       case 'height':
         return (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 mb-1">Quelle est ta taille ?</h2>
-              <p className="text-sm text-slate-600">En centimètres</p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Quelle est ta taille&nbsp;?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">En centimètres</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2.5">
               <input
                 type="number"
+                inputMode="numeric"
                 value={height}
                 onChange={(e) => setHeight(e.target.value)}
                 placeholder="180"
-                className="flex-1 px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-blue-600 outline-none text-lg"
+                className={inputClass}
                 autoFocus
               />
-              <div className="px-4 py-3 bg-slate-100 rounded-xl font-semibold text-slate-600">cm</div>
+              <div className="grid h-14 shrink-0 place-items-center rounded-2xl bg-secondary px-5 font-semibold text-muted-foreground">
+                cm
+              </div>
             </div>
           </div>
         )
 
       case 'activity':
         return (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 mb-1">Niveau d'activité ?</h2>
-              <p className="text-sm text-slate-600">Pour les footballeurs, "Modéré" est préréglé</p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Niveau d&apos;activité&nbsp;?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Pour les footballeurs, «&nbsp;Modéré&nbsp;» est conseillé</p>
             </div>
-            <div className="space-y-2">
-              {[
-                { value: 'sedentary', label: 'Sédentaire', desc: '< 1h activité/jour' },
-                { value: 'light', label: 'Léger', desc: '1-3h activité/jour' },
-                { value: 'moderate', label: 'Modéré', desc: '3-5h activité/jour (Footballeur)' },
-                { value: 'intense', label: 'Intense', desc: '> 5h activité/jour' },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => setActivityLevel(opt.value as ActivityLevel)}
-                  className={`w-full p-4 rounded-xl border-2 transition text-left ${
-                    activityLevel === opt.value
-                      ? 'border-blue-600 bg-blue-50'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <div className="font-semibold text-slate-900">{opt.label}</div>
-                  <div className="text-sm text-slate-600 mt-1">{opt.desc}</div>
-                </button>
-              ))}
+            <div className="space-y-2.5">
+              {activityOptions.map((opt) => {
+                const active = activityLevel === opt.value
+                const Icon = opt.icon
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => setActivityLevel(opt.value)}
+                    className={cn(
+                      'flex w-full items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition-all active:scale-[0.99]',
+                      active
+                        ? 'border-primary bg-primary/10'
+                        : 'border-border bg-secondary/40 hover:border-muted-foreground/40'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'grid size-11 shrink-0 place-items-center rounded-xl transition-colors',
+                        active ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      <Icon className="size-5" strokeWidth={2.25} aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-foreground">{opt.label}</div>
+                      <div className="text-sm text-muted-foreground">{opt.desc}</div>
+                    </div>
+                    {active && <Check className="size-5 shrink-0 text-primary" strokeWidth={2.5} aria-hidden />}
+                  </button>
+                )
+              })}
             </div>
           </div>
         )
@@ -220,17 +269,18 @@ export function OnboardingWizard() {
         return (
           <div className="space-y-6">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 mb-1">Résumé</h2>
-              <p className="text-sm text-slate-600">Vérifie tes informations</p>
+              <h2 className="text-xl font-bold tracking-tight text-foreground">Résumé</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Vérifie tes informations</p>
             </div>
 
             {error && (
-              <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
-                ⚠ {error}
+              <div className="flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                <span>{error}</span>
               </div>
             )}
 
-            <div className="bg-slate-50 rounded-xl p-5 space-y-3 border border-slate-200">
+            <div className="divide-y divide-border rounded-2xl border border-border bg-secondary/40 px-4">
               {[
                 { label: 'Genre', value: gender === 'male' ? 'Homme' : 'Femme' },
                 { label: 'Âge', value: `${age} ans` },
@@ -241,17 +291,18 @@ export function OnboardingWizard() {
                   value: activityLevel === 'moderate' ? 'Modéré (Footballeur)' : activityLevel,
                 },
               ].map((item) => (
-                <div key={item.label} className="flex justify-between items-center py-2">
-                  <span className="text-slate-600">{item.label}</span>
-                  <span className="font-semibold text-slate-900">{item.value}</span>
+                <div key={item.label} className="flex items-center justify-between py-3">
+                  <span className="text-sm text-muted-foreground">{item.label}</span>
+                  <span className="font-semibold text-foreground">{item.value}</span>
                 </div>
               ))}
             </div>
 
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-              <p className="text-sm text-blue-900">
-                ✓ Tes objectifs caloriques et macros seront calculés automatiquement selon la
-                méthode clinique Mifflin-St Jeor.
+            <div className="flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/10 p-4">
+              <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              <p className="text-sm text-foreground/90">
+                Tes objectifs caloriques et macros seront calculés automatiquement selon la
+                méthode Mifflin-St Jeor (ISSN/ACSM).
               </p>
             </div>
           </div>
@@ -259,9 +310,9 @@ export function OnboardingWizard() {
 
       case 'loading':
         return (
-          <div className="space-y-6 flex flex-col items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-            <p className="text-slate-600 text-center">Création de ton profil...</p>
+          <div className="flex flex-col items-center justify-center gap-4 py-16">
+            <LoaderCircle className="size-10 animate-spin text-primary" aria-hidden />
+            <p className="text-center text-muted-foreground">Création de ton profil…</p>
           </div>
         )
     }
@@ -271,46 +322,50 @@ export function OnboardingWizard() {
   const currentStepIndex = steps.indexOf(step) + 1
 
   return (
-    <div className="max-w-md mx-auto">
-      {/* Progress Bar */}
+    <div>
+      {/* Barre de progression */}
       <div className="mb-8">
-        <div className="flex justify-between text-xs text-slate-600 mb-2">
+        <div className="mb-2 flex justify-between text-xs font-medium text-muted-foreground">
           <span>Étape {currentStepIndex}/6</span>
+          <span>{Math.round((currentStepIndex / 6) * 100)}%</span>
         </div>
-        <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div
-            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+            className="h-full rounded-full bg-primary transition-all duration-300"
             style={{ width: `${(currentStepIndex / 6) * 100}%` }}
-          ></div>
+          />
         </div>
       </div>
 
-      {/* Step Content */}
-      <div className="min-h-64 mb-8">{renderStep()}</div>
+      {/* Contenu de l'étape */}
+      <div className="mb-8 min-h-64">{renderStep()}</div>
 
-      {/* Navigation Buttons */}
+      {/* Boutons de navigation */}
       {step !== 'loading' && (
         <div className="flex gap-3">
           <button
             onClick={handlePrev}
             disabled={step === 'gender'}
-            className="flex-1 px-4 py-3 border-2 border-slate-200 rounded-xl font-semibold text-slate-700 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-50 transition"
+            className="flex h-12 flex-1 items-center justify-center gap-1 rounded-2xl border border-border font-semibold text-foreground transition-all hover:bg-muted active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
           >
+            <ChevronLeft className="size-4" aria-hidden />
             Précédent
           </button>
           {step !== 'summary' ? (
             <button
               onClick={handleNext}
               disabled={!canContinue[step as Exclude<OnboardingStep, 'summary' | 'loading'>]}
-              className="flex-1 px-4 py-3 bg-blue-600 rounded-xl font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-blue-700 transition"
+              className="flex h-12 flex-1 items-center justify-center gap-1 rounded-2xl bg-primary font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Suivant
+              <ChevronRight className="size-4" aria-hidden />
             </button>
           ) : (
             <button
               onClick={handleCreateProfile}
-              className="flex-1 px-4 py-3 bg-emerald-600 rounded-xl font-semibold text-white hover:bg-emerald-700 transition"
+              className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-primary font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.98]"
             >
+              <Check className="size-4" strokeWidth={2.5} aria-hidden />
               Créer mon compte
             </button>
           )}

@@ -1,6 +1,12 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { MessageCircle, Send, Bot, User, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { supabase } from '@/lib/supabase';
+import { fetchProfile, getEffectiveTargets } from '@/lib/profile';
+import { calculateCaloriesRemaining, calculateMacrosRemaining } from '@/utils/nutritionCalculations';
+import type { DailyLog } from '@/types/database';
 
 interface Message {
   id: string;
@@ -8,11 +14,20 @@ interface Message {
   content: string;
 }
 
+interface DailyContext {
+  remainingCalories: number;
+  targetCalories: number;
+  remainingProtein: number;
+  remainingCarbs: number;
+  remainingFats: number;
+}
+
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [localInput, setLocalInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [context, setContext] = useState<DailyContext | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -22,6 +37,58 @@ export default function Chat() {
   useEffect(() => {
     scrollToBottom();
   }, [messages, isLoading]);
+
+  // Charge le budget nutritionnel restant du jour pour contextualiser le coach.
+  useEffect(() => {
+    (async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) return;
+        const profile = await fetchProfile();
+        if (!profile) return;
+
+        const targets = getEffectiveTargets(profile);
+        const today = new Date().toISOString().split('T')[0];
+        const { data: logs } = await supabase
+          .from('daily_logs')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('log_date', today);
+
+        type Totals = { calories: number; protein_g: number; carbs_g: number; fats_g: number };
+        const consumed = ((logs ?? []) as DailyLog[]).reduce<Totals>(
+          (acc, l: DailyLog) => ({
+            calories: acc.calories + l.calories,
+            protein_g: acc.protein_g + l.protein_g,
+            carbs_g: acc.carbs_g + l.carbs_g,
+            fats_g: acc.fats_g + l.fats_g,
+          }),
+          { calories: 0, protein_g: 0, carbs_g: 0, fats_g: 0 }
+        );
+
+        const cal = calculateCaloriesRemaining(targets.target_daily_calories, consumed.calories);
+        const macros = calculateMacrosRemaining(
+          {
+            protein_g: targets.target_protein_g,
+            carbs_g: targets.target_carbs_g,
+            fats_g: targets.target_fats_g,
+          },
+          consumed
+        );
+        setContext({
+          remainingCalories: cal.remaining,
+          targetCalories: targets.target_daily_calories,
+          remainingProtein: macros.protein_g,
+          remainingCarbs: macros.carbs_g,
+          remainingFats: macros.fats_g,
+        });
+      } catch {
+        // Contexte optionnel : on ignore silencieusement si indisponible.
+      }
+    })();
+  }, []);
 
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -52,6 +119,7 @@ export default function Chat() {
             })),
             { role: 'user', content: userMessage },
           ],
+          context,
         }),
       });
 
@@ -98,81 +166,106 @@ export default function Chat() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-full max-w-md mx-auto bg-white">
-      <h1 className="text-2xl font-bold p-4 text-center text-emerald-600 border-b">⚽ Fuel90 Coach</h1>
+    <div className="mx-auto flex h-dvh w-full max-w-2xl flex-col">
+      {/* En-tête */}
+      <header className="sticky top-0 z-30 flex shrink-0 items-center gap-3 border-b border-border bg-background/85 px-4 py-3.5 pt-safe backdrop-blur-lg">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary">
+          <MessageCircle className="size-5" strokeWidth={2.25} aria-hidden />
+        </span>
+        <div>
+          <h1 className="text-lg font-bold tracking-tight text-foreground">Coach NutriPitch</h1>
+          <p className="text-xs text-muted-foreground">Ton assistant nutrition IA</p>
+        </div>
+      </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
+      {/* Messages */}
+      <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-5">
         {messages.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-gray-400 text-center">
-            <p>Commencez une conversation! 💬</p>
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <span className="grid size-14 place-items-center rounded-3xl bg-secondary text-muted-foreground">
+              <Bot className="size-7" aria-hidden />
+            </span>
+            <p className="text-sm font-medium text-foreground">Commence une conversation</p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              Pose une question sur ta nutrition, tes repas ou tes objectifs.
+            </p>
           </div>
         ) : (
-          <>
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-              >
+          messages.map((m) => {
+            const isUser = m.role === 'user';
+            return (
+              <div key={m.id} className={cn('flex gap-2.5', isUser ? 'justify-end' : 'justify-start')}>
+                {!isUser && (
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+                    <Bot className="size-4" aria-hidden />
+                  </span>
+                )}
                 <div
-                  className={`max-w-xs p-3 rounded-2xl ${
-                    m.role === 'user'
-                      ? 'bg-emerald-500 text-white rounded-tr-none'
-                      : 'bg-gray-100 text-gray-800 rounded-tl-none'
-                  }`}
+                  className={cn(
+                    'max-w-[80%] whitespace-pre-wrap rounded-3xl px-4 py-2.5 text-sm',
+                    isUser
+                      ? 'rounded-br-lg bg-primary text-primary-foreground'
+                      : 'rounded-bl-lg bg-secondary text-foreground'
+                  )}
                 >
-                  <p className="text-xs font-semibold mb-1 opacity-70">
-                    {m.role === 'user' ? '👤 Vous' : '🤖 Coach'}
-                  </p>
-                  <p className="text-sm whitespace-pre-wrap">{m.content}</p>
+                  {m.content}
                 </div>
+                {isUser && (
+                  <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground">
+                    <User className="size-4" aria-hidden />
+                  </span>
+                )}
               </div>
-            ))}
-          </>
+            );
+          })
         )}
 
         {isLoading && (
-          <div className="flex justify-start">
-            <div className="bg-gray-100 text-gray-800 p-3 rounded-2xl rounded-tl-none">
-              <div className="flex gap-1">
-                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
-                <div
-                  className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
-                  style={{ animationDelay: '0.2s' }}
-                ></div>
-                <div
-                  className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
-                  style={{ animationDelay: '0.4s' }}
-                ></div>
-              </div>
+          <div className="flex justify-start gap-2.5">
+            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+              <Bot className="size-4" aria-hidden />
+            </span>
+            <div className="flex gap-1 rounded-3xl rounded-bl-lg bg-secondary px-4 py-3.5">
+              <span className="size-2 animate-bounce rounded-full bg-muted-foreground" />
+              <span className="size-2 animate-bounce rounded-full bg-muted-foreground [animation-delay:0.2s]" />
+              <span className="size-2 animate-bounce rounded-full bg-muted-foreground [animation-delay:0.4s]" />
             </div>
           </div>
         )}
 
         {error && (
-          <div className="flex justify-center">
-            <div className="bg-red-100 text-red-700 p-3 rounded-lg text-sm">
-              ❌ Erreur: {error}
-            </div>
+          <div className="mx-auto flex items-center gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-foreground">
+            <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+            <span>Erreur : {error}</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      <form onSubmit={handleFormSubmit} className="border-t p-4 bg-white flex gap-2">
+      {/* Saisie (au-dessus de la nav) */}
+      <form
+        onSubmit={handleFormSubmit}
+        className="sticky bottom-0 flex shrink-0 items-center gap-2 border-t border-border bg-background/90 px-4 pt-3 pb-safe-nav backdrop-blur-lg"
+      >
         <input
-          className="flex-1 p-3 rounded-full border border-gray-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none transition-all disabled:bg-gray-100"
+          className="h-12 flex-1 rounded-2xl border border-border bg-input/40 px-4 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40 disabled:opacity-60"
           value={localInput}
-          placeholder="Qu'est-ce qu'on mange ? 🍗"
+          placeholder="Qu'est-ce qu'on mange ?"
           onChange={(e) => setLocalInput(e.target.value)}
           disabled={isLoading}
         />
         <button
           type="submit"
           disabled={isLoading || !localInput.trim()}
-          className="p-3 bg-emerald-500 text-white rounded-full hover:bg-emerald-600 disabled:bg-gray-300 transition-colors duration-200 font-semibold"
+          aria-label="Envoyer"
+          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground transition-all hover:bg-primary/90 active:scale-95 disabled:opacity-40"
         >
-          {isLoading ? '⏳' : '➤'}
+          {isLoading ? (
+            <LoaderCircle className="size-5 animate-spin" aria-hidden />
+          ) : (
+            <Send className="size-5" aria-hidden />
+          )}
         </button>
       </form>
     </div>

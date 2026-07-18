@@ -3,12 +3,16 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { FoodFavorite } from '@/types/database'
+import { Utensils, Plus, X, Trash2, Pencil, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { AppHeader } from '@/components/app-header'
+import { Card, CardContent } from '@/components/ui/card'
 
 export function FavoritesClient() {
   const [favorites, setFavorites] = useState<FoodFavorite[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>('')
   const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   // Form state
   const [name, setName] = useState('')
@@ -42,10 +46,38 @@ export function FavoritesClient() {
     fetchFavorites()
   }, [])
 
-  const handleAddFavorite = async (e: React.FormEvent) => {
+  const resetForm = () => {
+    setName('')
+    setCalories('')
+    setProtein('')
+    setCarbs('')
+    setFats('')
+    setEditingId(null)
+    setShowForm(false)
+  }
+
+  const startEdit = (fav: FoodFavorite) => {
+    setEditingId(fav.id)
+    setName(fav.name)
+    setCalories(String(fav.calories))
+    setProtein(String(fav.protein_g))
+    setCarbs(String(fav.carbs_g))
+    setFats(String(fav.fats_g))
+    setShowForm(true)
+  }
+
+  const refreshFavorites = async (userId: string) => {
+    const { data } = await supabase
+      .from('food_favorites')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+    setFavorites(data || [])
+  }
+
+  const handleSubmitFavorite = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      // Validate inputs
       const caloriesNum = parseInt(calories, 10)
       const proteinNum = parseInt(protein, 10)
       const carbsNum = parseInt(carbs, 10)
@@ -54,7 +86,6 @@ export function FavoritesClient() {
       if (isNaN(caloriesNum) || isNaN(proteinNum) || isNaN(carbsNum) || isNaN(fatsNum)) {
         throw new Error('Tous les champs nutritionnels doivent être des nombres valides')
       }
-
       if (!name.trim()) {
         throw new Error('Le nom de l\'aliment est obligatoire')
       }
@@ -62,60 +93,41 @@ export function FavoritesClient() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      // Use server route to bypass RLS policies
-      const response = await fetch('/api/favorites/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: user.id,
-          name,
-          calories: caloriesNum,
-          protein_g: proteinNum,
-          carbs_g: carbsNum,
-          fats_g: fatsNum,
-        }),
-      })
-
-      const result = await response.json()
-      if (!response.ok) {
-        console.error('❌ Failed to add favorite:', result)
-        throw new Error(result.error || 'Failed to add favorite')
+      const payload = {
+        name: name.trim(),
+        calories: caloriesNum,
+        protein_g: proteinNum,
+        carbs_g: carbsNum,
+        fats_g: fatsNum,
       }
 
-      // Refresh list
-      const { data } = await supabase
-        .from('food_favorites')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
+      // RLS garantit qu'on ne touche que ses propres aliments.
+      if (editingId) {
+        const { error: err } = await supabase
+          .from('food_favorites')
+          .update(payload as never)
+          .eq('id', editingId)
+        if (err) throw err
+      } else {
+        const { error: err } = await supabase
+          .from('food_favorites')
+          .insert({ user_id: user.id, ...payload } as never)
+        if (err) throw err
+      }
 
-      setFavorites(data || [])
-      setName('')
-      setCalories('')
-      setProtein('')
-      setCarbs('')
-      setFats('')
-      setShowForm(false)
+      await refreshFavorites(user.id)
+      resetForm()
       setError('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add favorite')
+      setError(err instanceof Error ? err.message : 'Failed to save favorite')
     }
   }
 
   const handleDeleteFavorite = async (id: string) => {
     try {
-      // Use server route to bypass RLS policies
-      const response = await fetch(`/api/favorites/delete?id=${id}`, {
-        method: 'DELETE',
-      })
-
-      const result = await response.json()
-      if (!response.ok) {
-        console.error('❌ Failed to delete favorite:', result)
-        throw new Error(result.error || 'Failed to delete favorite')
-      }
-
-      setFavorites(favorites.filter(fav => fav.id !== id))
+      const { error: err } = await supabase.from('food_favorites').delete().eq('id', id)
+      if (err) throw err
+      setFavorites((prev) => prev.filter((fav) => fav.id !== id))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete favorite')
     }
@@ -123,120 +135,158 @@ export function FavoritesClient() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <LoaderCircle className="size-10 animate-spin text-primary" aria-hidden />
       </div>
     )
   }
 
+  const fieldClass =
+    'h-12 w-full rounded-2xl border border-border bg-input/40 px-4 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40'
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <div className="bg-white border-b sticky top-0 p-4 flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">🍽️ Aliments favoris</h1>
-          <p className="text-sm text-gray-600">{favorites.length} aliment(s)</p>
-        </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="px-4 py-2 bg-blue-500 text-white rounded-lg font-semibold hover:bg-blue-600"
-        >
-          {showForm ? '✕' : '➕ Ajouter'}
-        </button>
-      </div>
+    <div className="min-h-screen pb-safe-nav">
+      <AppHeader
+        icon={Utensils}
+        title="Aliments favoris"
+        subtitle={`${favorites.length} aliment${favorites.length > 1 ? 's' : ''}`}
+        action={
+          <button
+            onClick={() => (showForm ? resetForm() : setShowForm(true))}
+            className="flex h-10 items-center gap-1.5 rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.97]"
+          >
+            {showForm ? (
+              <>
+                <X className="size-4" aria-hidden />
+                Fermer
+              </>
+            ) : (
+              <>
+                <Plus className="size-4" strokeWidth={2.5} aria-hidden />
+                Ajouter
+              </>
+            )}
+          </button>
+        }
+      />
 
-      {/* Error */}
-      {error && (
-        <div className="p-4 m-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
-          {error}
-        </div>
-      )}
-
-      {/* Add Form */}
-      {showForm && (
-        <div className="p-4 bg-white border-b">
-          <form onSubmit={handleAddFavorite} className="space-y-4">
-            <input
-              type="text"
-              placeholder="Nom de l'aliment"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              className="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 outline-none"
-            />
-            <input
-              type="number"
-              placeholder="Calories"
-              value={calories}
-              onChange={(e) => setCalories(e.target.value)}
-              required
-              className="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 outline-none"
-            />
-            <div className="grid grid-cols-3 gap-3">
-              <input
-                type="number"
-                placeholder="Protéines (g)"
-                value={protein}
-                onChange={(e) => setProtein(e.target.value)}
-                required
-                className="px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 outline-none"
-              />
-              <input
-                type="number"
-                placeholder="Glucides (g)"
-                value={carbs}
-                onChange={(e) => setCarbs(e.target.value)}
-                required
-                className="px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 outline-none"
-              />
-              <input
-                type="number"
-                placeholder="Lipides (g)"
-                value={fats}
-                onChange={(e) => setFats(e.target.value)}
-                required
-                className="px-4 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full px-4 py-2 bg-green-500 text-white rounded-lg font-semibold hover:bg-green-600"
-            >
-              Sauvegarder
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* List */}
-      <div className="p-4 space-y-3">
-        {favorites.length === 0 ? (
-          <div className="bg-white rounded-lg p-6 text-center text-gray-500">
-            <p className="mb-2">📝 Aucun aliment favori</p>
-            <p className="text-sm">Ajoute tes aliments préférés pour un accès rapide</p>
+      <div className="mx-auto max-w-2xl space-y-4 px-4 py-5">
+        {error && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            <span>{error}</span>
           </div>
-        ) : (
-          favorites.map((fav) => (
-            <div key={fav.id} className="bg-white rounded-lg p-4 border-l-4 border-blue-500">
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <div className="font-semibold text-gray-900">{fav.name}</div>
-                  <div className="text-sm text-gray-600 mt-2">
-                    <span className="font-semibold">{fav.calories} kcal</span>
-                    {' • '}P: {fav.protein_g}g {' • '}
-                    C: {fav.carbs_g}g {' • '}
-                    L: {fav.fats_g}g
-                  </div>
+        )}
+
+        {/* Formulaire d'ajout */}
+        {showForm && (
+          <Card className="animate-in fade-in slide-in-from-top-2 duration-200">
+            <CardContent>
+              <p className="mb-3 text-sm font-semibold text-muted-foreground">
+                {editingId ? 'Modifier l’aliment' : 'Nouvel aliment'}
+              </p>
+              <form onSubmit={handleSubmitFavorite} className="space-y-3">
+                <input
+                  type="text"
+                  placeholder="Nom de l'aliment"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  className={fieldClass}
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Calories"
+                  value={calories}
+                  onChange={(e) => setCalories(e.target.value)}
+                  required
+                  className={fieldClass}
+                />
+                <div className="grid grid-cols-3 gap-2.5">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    placeholder="Prot. (g)"
+                    value={protein}
+                    onChange={(e) => setProtein(e.target.value)}
+                    required
+                    className={fieldClass}
+                  />
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    placeholder="Gluc. (g)"
+                    value={carbs}
+                    onChange={(e) => setCarbs(e.target.value)}
+                    required
+                    className={fieldClass}
+                  />
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    placeholder="Lip. (g)"
+                    value={fats}
+                    onChange={(e) => setFats(e.target.value)}
+                    required
+                    className={fieldClass}
+                  />
                 </div>
                 <button
-                  onClick={() => handleDeleteFavorite(fav.id)}
-                  className="ml-4 text-red-500 hover:text-red-700 font-bold text-xl"
+                  type="submit"
+                  className="flex h-12 w-full items-center justify-center rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.98]"
                 >
-                  ✕
+                  {editingId ? 'Mettre à jour' : 'Sauvegarder'}
                 </button>
-              </div>
-            </div>
-          ))
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Liste */}
+        {favorites.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+              <span className="grid size-12 place-items-center rounded-2xl bg-secondary text-muted-foreground">
+                <Utensils className="size-6" aria-hidden />
+              </span>
+              <p className="text-sm font-medium text-foreground">Aucun aliment favori</p>
+              <p className="text-xs text-muted-foreground">
+                Ajoute tes aliments préférés pour un accès rapide
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-2.5">
+            {favorites.map((fav) => (
+              <Card key={fav.id} className="overflow-hidden">
+                <CardContent className="flex items-start gap-3 p-4">
+                  <span className="mt-0.5 h-10 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-foreground">{fav.name}</div>
+                    <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                      <span className="font-semibold text-foreground">{fav.calories} kcal</span>
+                      {' · '}P{fav.protein_g} · C{fav.carbs_g} · L{fav.fats_g}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => startEdit(fav)}
+                    aria-label={`Modifier ${fav.name}`}
+                    className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                  >
+                    <Pencil className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteFavorite(fav.id)}
+                    aria-label={`Supprimer ${fav.name}`}
+                    className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         )}
       </div>
     </div>

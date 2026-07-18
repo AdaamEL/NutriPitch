@@ -1,0 +1,15 @@
+# Secrets / variables d'environnement — NE JAMAIS committer
+.env
+.env.*
+!.env.example
+!.env*.example
+
+# Dépendances / build
+node_modules/
+.next/
+dist/
+build/
+
+# Divers
+.DS_Store
+*.log

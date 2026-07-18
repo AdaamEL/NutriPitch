@@ -16,8 +16,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // On récupère les messages envoyés par ton interface front-end
-    const { messages } = await req.json();
+    // Messages + contexte nutritionnel du jour (calculé côté client)
+    const { messages, context } = await req.json();
 
     if (!messages || !Array.isArray(messages)) {
       return new Response(
@@ -28,13 +28,24 @@ export async function POST(req: Request) {
 
     console.log('📨 Messages reçus:', messages.length);
 
-    // On appelle Gemini avec notre System Prompt personnalisé
+    // Contexte injecté dans le system prompt : ~80% de la valeur du coach.
+    // (RAG optionnel, réservé à l'étape 6 si le « prompt seul » montre ses limites.)
+    const budget =
+      context && typeof context.remainingCalories === 'number'
+        ? `\n\nCONTEXTE DU JOUR (à respecter dans tes suggestions) :
+- Calories restantes aujourd'hui : ${context.remainingCalories} kcal (objectif ${context.targetCalories ?? '?'} kcal)
+- Protéines restantes : ${context.remainingProtein ?? '?'} g
+- Glucides restants : ${context.remainingCarbs ?? '?'} g
+- Lipides restants : ${context.remainingFats ?? '?'} g
+Propose des repas/quantités qui tiennent dans ce budget restant.`
+        : '';
+
     const result = streamText({
       model: google('gemini-2.0-flash'),
-      system: `Tu es un chef cuisinier et un préparateur physique expert en football. 
-             Ton rôle est d'aider l'utilisateur à atteindre ses objectifs nutritionnels 
-             avec les ingrédients qu'il possède. Sois direct, professionnel et donne 
-             toujours les macros (Kcal, Protéines, Glucides, Lipides).`,
+      system: `Tu es un chef cuisinier et un préparateur physique expert en football amateur.
+Ton rôle : aider l'utilisateur à atteindre ses objectifs nutritionnels avec les ingrédients
+qu'il possède. Sois direct, concret et donne toujours les macros estimées
+(Kcal, Protéines, Glucides, Lipides). Recommandations ancrées sur la nutrition sportive (ISSN/ACSM).${budget}`,
       messages,
     });
 

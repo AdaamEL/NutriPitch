@@ -1,6 +1,10 @@
 /**
- * Types Supabase générés pour NutriPitch
- * Alignés avec le schéma PostgreSQL
+ * Types Supabase pour NutriPitch — alignés avec le schéma PostgreSQL.
+ *
+ * Le profil vit dans `user_profiles` (scopé par `id = auth.uid()`), plus dans
+ * `auth.users.user_metadata`. Les objectifs effectifs sont *calculés* à la
+ * lecture (voir `@/lib/nutrition/calc`) ; on ne stocke que les entrées du
+ * profil + les surcharges du mode manuel.
  */
 
 export type Json =
@@ -11,57 +15,63 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'intense'
+export type Gender = 'male' | 'female'
+export type GoalMode = 'auto' | 'manual'
+export type EntryType = 'favorite' | 'manual' | 'ai'
+
 export interface Database {
   public: {
     Tables: {
       user_profiles: {
         Row: {
-          id: string // UUID
+          id: string // UUID = auth.users.id
           created_at: string
           updated_at: string
+          gender: Gender
           age: number
           weight_kg: number
           height_cm: number
-          activity_level: 'sedentary' | 'light' | 'moderate' | 'intense'
-          target_daily_calories: number
-          target_weekly_calories: number
-          target_protein_g: number
-          target_carbs_g: number
-          target_fats_g: number
-          bmr: number
-          tdee: number
+          activity_level: ActivityLevel
+          goal_mode: GoalMode
+          daily_deficit: number
+          // Surcharges du mode manuel (null = recalcul auto)
+          manual_daily_calories: number | null
+          manual_protein_g: number | null
+          manual_carbs_g: number | null
+          manual_fats_g: number | null
         }
         Insert: {
-          id?: string
+          id: string
           created_at?: string
           updated_at?: string
+          gender: Gender
           age: number
           weight_kg: number
           height_cm: number
-          activity_level: 'sedentary' | 'light' | 'moderate' | 'intense'
-          target_daily_calories: number
-          target_weekly_calories: number
-          target_protein_g: number
-          target_carbs_g: number
-          target_fats_g: number
-          bmr: number
-          tdee: number
+          activity_level: ActivityLevel
+          goal_mode?: GoalMode
+          daily_deficit?: number
+          manual_daily_calories?: number | null
+          manual_protein_g?: number | null
+          manual_carbs_g?: number | null
+          manual_fats_g?: number | null
         }
         Update: {
           id?: string
           created_at?: string
           updated_at?: string
+          gender?: Gender
           age?: number
           weight_kg?: number
           height_cm?: number
-          activity_level?: 'sedentary' | 'light' | 'moderate' | 'intense'
-          target_daily_calories?: number
-          target_weekly_calories?: number
-          target_protein_g?: number
-          target_carbs_g?: number
-          target_fats_g?: number
-          bmr?: number
-          tdee?: number
+          activity_level?: ActivityLevel
+          goal_mode?: GoalMode
+          daily_deficit?: number
+          manual_daily_calories?: number | null
+          manual_protein_g?: number | null
+          manual_carbs_g?: number | null
+          manual_fats_g?: number | null
         }
       }
       food_favorites: {
@@ -99,7 +109,7 @@ export interface Database {
       daily_logs: {
         Row: {
           id: string
-          user_id: string // FK to user_profiles.id
+          user_id: string
           log_date: string // YYYY-MM-DD
           created_at: string
           food_name: string
@@ -107,6 +117,8 @@ export interface Database {
           protein_g: number
           carbs_g: number
           fats_g: number
+          entry_type: EntryType
+          food_favorite_id: string | null // FK nullable — snapshot des macros dans le log
         }
         Insert: {
           id?: string
@@ -115,9 +127,11 @@ export interface Database {
           created_at?: string
           food_name: string
           calories: number
-          protein_g: number
-          carbs_g: number
-          fats_g: number
+          protein_g?: number
+          carbs_g?: number
+          fats_g?: number
+          entry_type?: EntryType
+          food_favorite_id?: string | null
         }
         Update: {
           id?: string
@@ -129,17 +143,19 @@ export interface Database {
           protein_g?: number
           carbs_g?: number
           fats_g?: number
+          entry_type?: EntryType
+          food_favorite_id?: string | null
         }
       }
     }
-    Views: {}
-    Functions: {}
-    Enums: {}
-    CompositeTypes: {}
+    Views: Record<string, never>
+    Functions: Record<string, never>
+    Enums: Record<string, never>
+    CompositeTypes: Record<string, never>
   }
 }
 
-// Alias pour utilisation pratique
+// Alias pratiques
 export type UserProfile = Database['public']['Tables']['user_profiles']['Row']
 export type FoodFavorite = Database['public']['Tables']['food_favorites']['Row']
 export type DailyLog = Database['public']['Tables']['daily_logs']['Row']

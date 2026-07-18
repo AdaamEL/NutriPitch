@@ -3,9 +3,14 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
-import { calculateAllNutritionTargets, calculateCaloriesRemaining, calculateMacrosRemaining } from '@/utils/nutritionCalculations'
-import type { FoodFavorite, DailyLog } from '@/types/database'
-import type { Gender, ProfileMetrics } from '@/utils/nutritionCalculations'
+import { calculateCaloriesRemaining, calculateMacrosRemaining } from '@/utils/nutritionCalculations'
+import { fetchProfile, getEffectiveTargets } from '@/lib/profile'
+import type { FoodFavorite, DailyLog, UserProfile } from '@/types/database'
+import Link from 'next/link'
+import { LayoutDashboard, Plus, Clock, X, LoaderCircle, TriangleAlert, Settings } from 'lucide-react'
+import { AppHeader } from '@/components/app-header'
+import { Card, CardContent } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 
 export function DashboardClient() {
   const router = useRouter()
@@ -13,14 +18,22 @@ export function DashboardClient() {
   const [todayLogs, setTodayLogs] = useState<DailyLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>('')
-  const [metrics, setMetrics] = useState<ProfileMetrics | null>(null)
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+
+  // Ajout manuel (calories requises, macros optionnelles)
+  const [manualName, setManualName] = useState('')
+  const [manualCalories, setManualCalories] = useState('')
+  const [manualProtein, setManualProtein] = useState('')
+  const [manualCarbs, setManualCarbs] = useState('')
+  const [manualFats, setManualFats] = useState('')
+  const [manualSaving, setManualSaving] = useState(false)
 
   // Calcul des totaux du jour
   const totalCalories = todayLogs.reduce((sum, log) => sum + log.calories, 0)
   const totalProtein = todayLogs.reduce((sum, log) => sum + log.protein_g, 0)
   const totalCarbs = todayLogs.reduce((sum, log) => sum + log.carbs_g, 0)
   const totalFats = todayLogs.reduce((sum, log) => sum + log.fats_g, 0)
-  const nutritionTargets = metrics ? calculateAllNutritionTargets(metrics) : null
+  const nutritionTargets = profile ? getEffectiveTargets(profile) : null
 
   useEffect(() => {
     const fetchData = async () => {
@@ -32,24 +45,13 @@ export function DashboardClient() {
           throw new Error('Not authenticated')
         }
 
-        const userGender = user.user_metadata?.gender as Gender | undefined
-        const age = Number(user.user_metadata?.age)
-        const weight_kg = Number(user.user_metadata?.weight_kg)
-        const height_cm = Number(user.user_metadata?.height_cm)
-        const activity_level = user.user_metadata?.activity_level as ProfileMetrics['activity_level'] | undefined
-
-        if (!userGender || !age || !weight_kg || !height_cm || !activity_level) {
+        // Profil depuis user_profiles (redirige vers l'onboarding si absent)
+        const userProfile = await fetchProfile()
+        if (!userProfile) {
           router.replace('/onboarding')
           return
         }
-
-        setMetrics({
-          age,
-          weight_kg,
-          height_cm,
-          gender: userGender,
-          activity_level,
-        })
+        setProfile(userProfile)
 
         // Fetch favorites
         const { data: favoritesData, error: favoritesError } = await supabase
@@ -82,6 +84,17 @@ export function DashboardClient() {
     fetchData()
   }, [])
 
+  const refreshTodayLogs = async (userId: string) => {
+    const today = new Date().toISOString().split('T')[0]
+    const { data: logsData } = await supabase
+      .from('daily_logs')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('log_date', today)
+      .order('created_at', { ascending: false })
+    setTodayLogs(logsData || [])
+  }
+
   const handleAddFavorite = async (favorite: FoodFavorite) => {
     try {
       const { data: { user } } = await supabase.auth.getUser()
@@ -89,7 +102,8 @@ export function DashboardClient() {
 
       const today = new Date().toISOString().split('T')[0]
 
-      const { error } = await supabase.from('daily_logs').insert([{
+      // Snapshot des macros dans le log ; FK vers le favori pour le confort UX.
+      const { error } = await supabase.from('daily_logs').insert({
         user_id: user.id,
         log_date: today,
         food_name: favorite.name,
@@ -97,21 +111,53 @@ export function DashboardClient() {
         protein_g: favorite.protein_g,
         carbs_g: favorite.carbs_g,
         fats_g: favorite.fats_g,
-      }] as any)
+        entry_type: 'favorite',
+        food_favorite_id: favorite.id,
+      } as never)
 
       if (error) throw error
-
-      // Refresh logs
-      const { data: logsData } = await supabase
-        .from('daily_logs')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('log_date', today)
-        .order('created_at', { ascending: false })
-
-      setTodayLogs(logsData || [])
+      await refreshTodayLogs(user.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add food')
+    }
+  }
+
+  const handleAddManual = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const calories = parseInt(manualCalories, 10)
+    if (Number.isNaN(calories) || calories <= 0) {
+      setError('Entre un nombre de calories valide.')
+      return
+    }
+    try {
+      setManualSaving(true)
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) throw new Error('Not authenticated')
+
+      const today = new Date().toISOString().split('T')[0]
+      const { error } = await supabase.from('daily_logs').insert({
+        user_id: user.id,
+        log_date: today,
+        food_name: manualName.trim() || 'Entrée manuelle',
+        calories,
+        protein_g: parseInt(manualProtein, 10) || 0,
+        carbs_g: parseInt(manualCarbs, 10) || 0,
+        fats_g: parseInt(manualFats, 10) || 0,
+        entry_type: 'manual',
+      } as never)
+
+      if (error) throw error
+      setManualName('')
+      setManualCalories('')
+      setManualProtein('')
+      setManualCarbs('')
+      setManualFats('')
+      setError('')
+      await refreshTodayLogs(user.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add food')
+    } finally {
+      setManualSaving(false)
     }
   }
 
@@ -132,17 +178,18 @@ export function DashboardClient() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <LoaderCircle className="size-10 animate-spin text-primary" aria-hidden />
       </div>
     )
   }
 
-  if (!metrics) {
+  if (!profile) {
     return (
-      <div className="p-4">
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-red-800">
-          Profile not found. Please complete onboarding.
+      <div className="p-4 pt-safe">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+          <span>Profil introuvable. Merci de compléter l&apos;onboarding.</span>
         </div>
       </div>
     )
@@ -174,198 +221,259 @@ export function DashboardClient() {
   const dayName = today.toLocaleDateString('fr-FR', { weekday: 'long' })
   const dateStr = today.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
 
+  const macros = [
+    {
+      label: 'Protéines',
+      value: Math.round(totalProtein),
+      target: nutritionTargets?.target_protein_g ?? 0,
+      percent: macrosRemaining.protein_percentage,
+      className: 'text-protein',
+    },
+    {
+      label: 'Glucides',
+      value: Math.round(totalCarbs),
+      target: nutritionTargets?.target_carbs_g ?? 0,
+      percent: macrosRemaining.carbs_percentage,
+      className: 'text-carbs',
+    },
+    {
+      label: 'Lipides',
+      value: Math.round(totalFats),
+      target: nutritionTargets?.target_fats_g ?? 0,
+      percent: macrosRemaining.fats_percentage,
+      className: 'text-fats',
+    },
+  ]
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
-      {error && (
-        <div className="p-4 m-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
-          {error}
-        </div>
-      )}
+    <div className="min-h-screen pb-safe-nav">
+      <AppHeader
+        icon={LayoutDashboard}
+        title="Aujourd'hui"
+        subtitle={`${dayName} · ${dateStr}`}
+        action={
+          <Link
+            href="/settings"
+            aria-label="Réglages"
+            className="grid size-10 shrink-0 place-items-center rounded-2xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+          >
+            <Settings className="size-5" aria-hidden />
+          </Link>
+        }
+      />
 
-      {/* Header */}
-      <div className="bg-white border-b border-slate-200 sticky top-0 p-6">
-        <h1 className="text-2xl font-bold text-slate-900">📊 Aujourd'hui</h1>
-        <p className="text-sm text-slate-600 mt-1 capitalize">
-          {dayName} • {dateStr}
-        </p>
-      </div>
-
-      {/* Main Content */}
-      <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
-        {/* Circular Progress */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-          <div className="flex flex-col items-center">
-            <div className="relative w-48 h-48 mb-6">
-              <svg className="transform -rotate-90 w-full h-full" viewBox="0 0 160 160">
-                <circle
-                  cx="80"
-                  cy="80"
-                  r="45"
-                  fill="none"
-                  stroke="#e2e8f0"
-                  strokeWidth="8"
-                />
-                <circle
-                  cx="80"
-                  cy="80"
-                  r="45"
-                  fill="none"
-                  stroke="#2563eb"
-                  strokeWidth="8"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={offset}
-                  strokeLinecap="round"
-                  className="transition-all duration-500"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="text-center">
-                  <div className="text-4xl font-bold text-slate-900">
-                    {Math.max(0, caloriesRemaining.remaining)}
-                  </div>
-                  <div className="text-xs text-slate-600 mt-1">kcal restantes</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="text-center">
-              <p className="text-sm text-slate-600">
-                Consommé:{' '}
-                <span className="font-semibold text-slate-900">{totalCalories}</span> /{' '}
-                {nutritionTargets?.target_daily_calories ?? 0} kcal
-              </p>
-              <p className="text-xs text-slate-500 mt-2">
-                {caloriesRemaining.percentage}% de l'objectif
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Macros Grid */}
-        <div className="grid grid-cols-3 gap-4">
-          {[
-            {
-              label: 'Protéines',
-              value: Math.round(totalProtein),
-              target: nutritionTargets?.target_protein_g ?? 0,
-              unit: 'g',
-              percent: macrosRemaining.protein_percentage,
-              color: 'from-red-500 to-orange-500',
-              bg: 'bg-red-50',
-              text: 'text-red-700',
-            },
-            {
-              label: 'Glucides',
-              value: Math.round(totalCarbs),
-              target: nutritionTargets?.target_carbs_g ?? 0,
-              unit: 'g',
-              percent: macrosRemaining.carbs_percentage,
-              color: 'from-amber-500 to-yellow-500',
-              bg: 'bg-amber-50',
-              text: 'text-amber-700',
-            },
-            {
-              label: 'Lipides',
-              value: Math.round(totalFats),
-              target: nutritionTargets?.target_fats_g ?? 0,
-              unit: 'g',
-              percent: macrosRemaining.fats_percentage,
-              color: 'from-blue-500 to-indigo-500',
-              bg: 'bg-blue-50',
-              text: 'text-blue-700',
-            },
-          ].map((macro) => (
-            <div key={macro.label} className={`${macro.bg} ${macro.text} p-4 rounded-xl`}>
-              <div className="text-xs font-semibold opacity-75 mb-3">{macro.label}</div>
-              <div className="flex justify-between items-baseline mb-3">
-                <div className="text-2xl font-bold">{macro.value}</div>
-                <div className="text-xs opacity-75">{macro.unit}</div>
-              </div>
-              <div className="w-full bg-white/50 rounded-full h-2 mb-2">
-                <div
-                  className={`bg-linear-to-r ${macro.color} h-2 rounded-full transition-all duration-500`}
-                  style={{ width: `${Math.min(100, macro.percent)}%` }}
-                ></div>
-              </div>
-              <div className="text-xs opacity-75">
-                {macro.percent}% • {macro.target}g cible
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Quick Add Favorites */}
-        {favorites.length > 0 && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">Ajouter rapidement</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {favorites.slice(0, 6).map((favorite) => (
-                <button
-                  key={favorite.id}
-                  onClick={() => handleAddFavorite(favorite)}
-                  className="p-4 bg-linear-to-br from-slate-50 to-slate-100 hover:from-blue-50 hover:to-blue-100 border border-slate-200 hover:border-blue-300 rounded-xl transition-all text-left group"
-                >
-                  <div className="flex justify-between items-start mb-2">
-                    <div className="font-semibold text-slate-900 group-hover:text-blue-700 transition">
-                      {favorite.name}
-                    </div>
-                    <span className="text-lg opacity-0 group-hover:opacity-100 transition">➕</span>
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    <span className="font-bold text-slate-900">{favorite.calories}</span> kcal •{' '}
-                    P:{favorite.protein_g}g C:{favorite.carbs_g}g
-                  </div>
-                </button>
-              ))}
-            </div>
+      <div className="mx-auto max-w-2xl space-y-5 px-4 py-5">
+        {error && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+            <span>{error}</span>
           </div>
         )}
 
-        {/* Today's Timeline */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-bold text-slate-900">Repas du jour</h2>
-            <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-medium">
-              {todayLogs.length} entrée(s)
-            </span>
-          </div>
-
-          {todayLogs.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">
-              <p className="text-sm mb-1">📝 Aucun repas enregistré</p>
-              <p className="text-xs">Ajoute des aliments pour démarrer le suivi</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {todayLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="p-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors flex justify-between items-start group"
-                >
-                  <div className="flex-1">
-                    <div className="font-semibold text-slate-900">{log.food_name}</div>
-                    <div className="text-xs text-slate-600 mt-2">
-                      <span className="font-bold text-slate-900">{log.calories} kcal</span> •{' '}
-                      P:{log.protein_g}g • C:{log.carbs_g}g • L:{log.fats_g}g
-                    </div>
-                    <div className="text-xs text-slate-500 mt-2">
-                      {new Date(log.created_at).toLocaleTimeString('fr-FR', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteLog(log.id)}
-                    className="ml-4 px-3 py-1 text-red-600 hover:bg-red-50 rounded-lg opacity-0 group-hover:opacity-100 transition font-semibold text-sm"
-                  >
-                    ✕
-                  </button>
+        {/* Anneau calories */}
+        <Card>
+          <CardContent className="flex flex-col items-center py-8">
+            <div className="relative mb-6 size-52">
+              <svg className="size-full -rotate-90" viewBox="0 0 160 160">
+                <circle
+                  cx="80"
+                  cy="80"
+                  r="45"
+                  fill="none"
+                  className="text-muted"
+                  stroke="currentColor"
+                  strokeWidth="10"
+                />
+                <circle
+                  cx="80"
+                  cy="80"
+                  r="45"
+                  fill="none"
+                  className="text-primary transition-all duration-700"
+                  stroke="currentColor"
+                  strokeWidth="10"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={offset}
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <div className="text-5xl font-bold tabular-nums tracking-tight text-foreground">
+                  {Math.max(0, caloriesRemaining.remaining)}
                 </div>
-              ))}
+                <div className="mt-1 text-xs font-medium text-muted-foreground">
+                  kcal restantes
+                </div>
+              </div>
             </div>
-          )}
+
+            <p className="text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground tabular-nums">{totalCalories}</span>
+              {' / '}
+              {nutritionTargets?.target_daily_calories ?? 0} kcal consommées
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {caloriesRemaining.percentage}% de l&apos;objectif
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Grille macros */}
+        <div className="grid grid-cols-3 gap-3">
+          {macros.map((macro) => (
+            <Card key={macro.label}>
+              <CardContent className="p-4">
+                <div className="mb-2.5 text-xs font-semibold text-muted-foreground">
+                  {macro.label}
+                </div>
+                <div className="mb-3 flex items-baseline gap-1">
+                  <span className={cn('text-2xl font-bold tabular-nums', macro.className)}>
+                    {macro.value}
+                  </span>
+                  <span className="text-xs text-muted-foreground">g</span>
+                </div>
+                <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn('h-full rounded-full bg-current transition-all duration-700', macro.className)}
+                    style={{ width: `${Math.min(100, macro.percent)}%` }}
+                  />
+                </div>
+                <div className="text-[11px] text-muted-foreground tabular-nums">
+                  {macro.percent}% · {macro.target}g
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
+
+        {/* Ajout manuel — filet pour tout ce qui n'est pas en favori */}
+        <Card>
+          <CardContent>
+            <h2 className="mb-4 text-base font-semibold tracking-tight">Ajout manuel</h2>
+            <form onSubmit={handleAddManual} className="space-y-2.5">
+              <div className="flex gap-2.5">
+                <input
+                  type="text"
+                  value={manualName}
+                  onChange={(e) => setManualName(e.target.value)}
+                  placeholder="Nom (optionnel)"
+                  className="h-12 flex-1 rounded-2xl border border-border bg-input/40 px-4 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={manualCalories}
+                  onChange={(e) => setManualCalories(e.target.value)}
+                  placeholder="kcal"
+                  required
+                  className="h-12 w-24 rounded-2xl border border-border bg-input/40 px-4 text-[15px] font-semibold text-foreground outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <input type="number" inputMode="numeric" value={manualProtein} onChange={(e) => setManualProtein(e.target.value)} placeholder="Prot. (g)" className="h-11 w-full rounded-2xl border border-border bg-input/40 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40" />
+                <input type="number" inputMode="numeric" value={manualCarbs} onChange={(e) => setManualCarbs(e.target.value)} placeholder="Gluc. (g)" className="h-11 w-full rounded-2xl border border-border bg-input/40 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40" />
+                <input type="number" inputMode="numeric" value={manualFats} onChange={(e) => setManualFats(e.target.value)} placeholder="Lip. (g)" className="h-11 w-full rounded-2xl border border-border bg-input/40 px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40" />
+              </div>
+              <button
+                type="submit"
+                disabled={manualSaving || !manualCalories}
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-40"
+              >
+                {manualSaving ? (
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <>
+                    <Plus className="size-4" strokeWidth={2.5} aria-hidden />
+                    Ajouter au compteur
+                  </>
+                )}
+              </button>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Ajout rapide */}
+        {favorites.length > 0 && (
+          <Card>
+            <CardContent>
+              <h2 className="mb-4 text-base font-semibold tracking-tight">Ajouter rapidement</h2>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {favorites.slice(0, 6).map((favorite) => (
+                  <button
+                    key={favorite.id}
+                    onClick={() => handleAddFavorite(favorite)}
+                    className="group flex items-center gap-3 rounded-2xl border border-border bg-secondary/40 p-3.5 text-left transition-all hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98]"
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                      <Plus className="size-5" strokeWidth={2.5} aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-semibold text-foreground">{favorite.name}</div>
+                      <div className="text-xs text-muted-foreground tabular-nums">
+                        {favorite.calories} kcal · P{favorite.protein_g} C{favorite.carbs_g}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Repas du jour */}
+        <Card>
+          <CardContent>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold tracking-tight">Repas du jour</h2>
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                {todayLogs.length} entrée{todayLogs.length > 1 ? 's' : ''}
+              </span>
+            </div>
+
+            {todayLogs.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-center">
+                <span className="grid size-12 place-items-center rounded-2xl bg-secondary text-muted-foreground">
+                  <Clock className="size-6" aria-hidden />
+                </span>
+                <p className="text-sm font-medium text-foreground">Aucun repas enregistré</p>
+                <p className="text-xs text-muted-foreground">
+                  Ajoute des aliments pour démarrer le suivi
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {todayLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="group flex items-start gap-3 rounded-2xl border border-border bg-secondary/40 p-3.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-foreground">{log.food_name}</div>
+                      <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                        <span className="font-semibold text-foreground">{log.calories} kcal</span>
+                        {' · '}P{log.protein_g} · C{log.carbs_g} · L{log.fats_g}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <Clock className="size-3" aria-hidden />
+                        {new Date(log.created_at).toLocaleTimeString('fr-FR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteLog(log.id)}
+                      aria-label={`Supprimer ${log.food_name}`}
+                      className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive active:scale-95"
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

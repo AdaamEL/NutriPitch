@@ -70,6 +70,7 @@ export async function POST(request: NextRequest) {
         protein_g: Math.max(0, protein_g),
         carbs_g: Math.max(0, carbs_g),
         fats_g: Math.max(0, fats_g),
+        entry_type: 'ai',
       }] as any)
       .select()
 

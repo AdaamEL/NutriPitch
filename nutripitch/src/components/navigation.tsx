@@ -4,12 +4,34 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { useState } from 'react'
+import {
+  LayoutDashboard,
+  TrendingUp,
+  Utensils,
+  MessageCircle,
+  FlaskConical,
+  LogOut,
+  type LucideIcon,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+type NavItem = {
+  label: string
+  path: string
+  icon: LucideIcon
+}
+
+const navItems: NavItem[] = [
+  { label: 'Accueil', path: '/dashboard', icon: LayoutDashboard },
+  { label: 'Hebdo', path: '/weekly', icon: TrendingUp },
+  { label: 'Favoris', path: '/favorites', icon: Utensils },
+  { label: 'Coach', path: '/chat', icon: MessageCircle },
+  { label: 'Science', path: '/science', icon: FlaskConical },
+]
 
 export function Navigation() {
   const pathname = usePathname()
   const [loading, setLoading] = useState(false)
-
-  const isActive = (path: string) => pathname === path
 
   const handleLogout = async () => {
     try {
@@ -23,50 +45,61 @@ export function Navigation() {
     }
   }
 
-  // Ne pas afficher la nav sur la page d'accueil ou onboarding
+  // Pas de nav sur l'accueil ou l'onboarding
   if (pathname === '/' || pathname === '/onboarding') {
     return null
   }
 
-  const navItems = [
-    { label: 'Dashboard', path: '/dashboard', icon: '📊' },
-    { label: 'Hebdo', path: '/weekly', icon: '📈' },
-    { label: 'Favoris', path: '/favorites', icon: '🍽️' },
-    { label: 'Science', path: '/science', icon: '🔬' },
-  ]
-
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 backdrop-blur-sm">
-      <div className="max-w-6xl mx-auto px-4">
-        <div className="flex justify-between items-center h-20">
-          {/* Nav Items */}
-          <div className="flex gap-1 flex-1">
-            {navItems.map((item) => (
-              <Link
-                key={item.path}
-                href={item.path}
-                className={`flex-1 flex flex-col items-center justify-center gap-1 py-2 px-3 rounded-lg transition-colors ${
-                  isActive(item.path)
-                    ? 'bg-blue-50 text-blue-600'
-                    : 'text-slate-600 hover:bg-slate-50'
-                }`}
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/90 pb-safe backdrop-blur-lg">
+      <div className="mx-auto flex max-w-2xl items-stretch gap-0.5 px-2 py-1.5">
+        {navItems.map((item) => {
+          const active = pathname === item.path
+          const Icon = item.icon
+          return (
+            <Link
+              key={item.path}
+              href={item.path}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'group relative flex min-h-13 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors active:scale-[0.94]',
+                active
+                  ? 'text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span
+                className={cn(
+                  'grid size-9 place-items-center rounded-xl transition-colors',
+                  active ? 'bg-primary/15' : 'bg-transparent'
+                )}
               >
-                <span className="text-xl">{item.icon}</span>
-                <span className="text-xs font-medium">{item.label}</span>
-              </Link>
-            ))}
-          </div>
+                <Icon
+                  className="size-5.5"
+                  strokeWidth={active ? 2.5 : 2}
+                  aria-hidden
+                />
+              </span>
+              <span className="text-[10px] font-semibold leading-none tracking-tight">
+                {item.label}
+              </span>
+            </Link>
+          )
+        })}
 
-          {/* Logout Button */}
-          <button
-            onClick={handleLogout}
-            disabled={loading}
-            className="ml-2 p-3 text-slate-600 hover:bg-red-50 hover:text-red-600 rounded-lg transition-colors disabled:opacity-50"
-            title="Déconnexion"
-          >
-            <span className="text-lg">🚪</span>
-          </button>
-        </div>
+        <button
+          onClick={handleLogout}
+          disabled={loading}
+          aria-label="Déconnexion"
+          className="flex min-h-13 w-12 flex-col items-center justify-center gap-1 rounded-2xl text-muted-foreground transition-colors hover:text-destructive active:scale-[0.94] disabled:opacity-50"
+        >
+          <span className="grid size-9 place-items-center rounded-xl">
+            <LogOut className="size-5.5" strokeWidth={2} aria-hidden />
+          </span>
+          <span className="text-[10px] font-semibold leading-none tracking-tight">
+            Sortir
+          </span>
+        </button>
       </div>
     </nav>
   )

@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-geist-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,6 +39,14 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+
+  /* Macros sémantiques (utilitaires: text-protein, bg-carbs, etc.) */
+  --color-protein: var(--protein);
+  --color-carbs: var(--carbs);
+  --color-fats: var(--fats);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,83 +56,137 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+  NutriPitch — Direction "sobre / santé", thème sombre par défaut.
+  Émeraude (santé/énergie) + teal comme accents, sur surfaces slate froides.
+  Macros différenciées : protéines = teal, glucides = ambre, lipides = violet.
+*/
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 1rem;
+
+  /* Surfaces */
+  --background: oklch(0.16 0.008 174);
+  --foreground: oklch(0.97 0.006 174);
+  --card: oklch(0.205 0.011 174);
+  --card-foreground: oklch(0.97 0.006 174);
+  --popover: oklch(0.205 0.011 174);
+  --popover-foreground: oklch(0.97 0.006 174);
+
+  /* Marque */
+  --primary: oklch(0.76 0.145 163);
+  --primary-foreground: oklch(0.2 0.03 163);
+  --secondary: oklch(0.26 0.012 174);
+  --secondary-foreground: oklch(0.97 0.006 174);
+  --muted: oklch(0.26 0.012 174);
+  --muted-foreground: oklch(0.72 0.016 174);
+  --accent: oklch(0.73 0.11 200);
+  --accent-foreground: oklch(0.2 0.03 200);
+
+  /* États */
+  --destructive: oklch(0.64 0.19 22);
+  --success: oklch(0.76 0.145 163);
+  --warning: oklch(0.8 0.13 78);
+
+  /* Bordures / champs / focus */
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.76 0.145 163);
+
+  /* Macros / charts */
+  --protein: oklch(0.74 0.12 200);
+  --carbs: oklch(0.8 0.13 78);
+  --fats: oklch(0.7 0.14 300);
+  --chart-1: var(--protein);
+  --chart-2: var(--carbs);
+  --chart-3: var(--fats);
+  --chart-4: oklch(0.76 0.145 163);
+  --chart-5: oklch(0.66 0.11 240);
+
+  /* Sidebar (héritage shadcn) */
+  --sidebar: oklch(0.205 0.011 174);
+  --sidebar-foreground: oklch(0.97 0.006 174);
+  --sidebar-primary: oklch(0.76 0.145 163);
+  --sidebar-primary-foreground: oklch(0.2 0.03 163);
+  --sidebar-accent: oklch(0.26 0.012 174);
+  --sidebar-accent-foreground: oklch(0.97 0.006 174);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.76 0.145 163);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+/*
+  Thème clair disponible (classe .light) — non activé par défaut.
+  Conserve la même identité sobre/santé, adaptée au plein soleil.
+*/
+.light {
+  --background: oklch(0.98 0.005 174);
+  --foreground: oklch(0.2 0.02 174);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 174);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 174);
+  --primary: oklch(0.58 0.13 163);
+  --primary-foreground: oklch(0.99 0.01 163);
+  --secondary: oklch(0.96 0.008 174);
+  --secondary-foreground: oklch(0.2 0.02 174);
+  --muted: oklch(0.96 0.008 174);
+  --muted-foreground: oklch(0.5 0.015 174);
+  --accent: oklch(0.55 0.1 200);
+  --accent-foreground: oklch(0.99 0.01 200);
+  --destructive: oklch(0.58 0.2 25);
+  --success: oklch(0.58 0.13 163);
+  --warning: oklch(0.7 0.14 70);
+  --border: oklch(0.2 0.02 174 / 10%);
+  --input: oklch(0.2 0.02 174 / 15%);
+  --ring: oklch(0.58 0.13 163);
+  --protein: oklch(0.55 0.11 200);
+  --carbs: oklch(0.65 0.14 65);
+  --fats: oklch(0.55 0.15 300);
+  --chart-4: oklch(0.58 0.13 163);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /* Chiffres alignés pour les stats nutritionnelles */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  /* Safe-areas iOS/Android (encoche, home indicator) */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .pb-safe-nav {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
+  }
+  .h-safe-top {
+    height: env(safe-area-inset-top);
+  }
+}
+
+/* Respecte prefers-reduced-motion : coupe les animations d'entrée */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

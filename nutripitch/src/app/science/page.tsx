@@ -1,237 +1,264 @@
+import {
+  FlaskConical,
+  Calculator,
+  Zap,
+  RefreshCw,
+  Award,
+  Dumbbell,
+  CalendarDays,
+  Info,
+  Check,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
+import { AppHeader } from '@/components/app-header'
+import { Card, CardContent } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
+
 export const metadata = {
   title: 'Science - NutriPitch',
   description: 'Comprendre la méthode NutriPitch',
 }
 
+function Section({
+  icon: Icon,
+  title,
+  accent,
+  children,
+}: {
+  icon: LucideIcon
+  title: string
+  accent: string
+  children: React.ReactNode
+}) {
+  return (
+    <Card>
+      <CardContent className="space-y-4">
+        <div className="flex items-center gap-3">
+          <span className={cn('grid size-10 shrink-0 place-items-center rounded-2xl', accent)}>
+            <Icon className="size-5" strokeWidth={2.25} aria-hidden />
+          </span>
+          <h2 className="text-lg font-bold tracking-tight text-foreground">{title}</h2>
+        </div>
+        {children}
+      </CardContent>
+    </Card>
+  )
+}
+
+function Formula({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-border bg-secondary/50 p-4 font-mono text-sm text-foreground/90">
+      {children}
+    </div>
+  )
+}
+
+function CheckList({ items }: { items: string[] }) {
+  return (
+    <ul className="space-y-1.5 text-sm text-muted-foreground">
+      {items.map((item, i) => (
+        <li key={i} className="flex items-start gap-2">
+          <Check className="mt-0.5 size-4 shrink-0 text-primary" strokeWidth={2.5} aria-hidden />
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function SciencePage() {
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b sticky top-0 p-4">
-        <h1 className="text-2xl font-bold text-gray-900">🔬 La Méthode NutriPitch</h1>
-      </div>
+    <div className="min-h-screen pb-safe-nav">
+      <AppHeader icon={FlaskConical} title="La Méthode NutriPitch" subtitle="La science derrière tes objectifs" />
 
-      {/* Content */}
-      <div className="max-w-2xl mx-auto px-4 py-8 space-y-8 pb-20">
-        {/* Section 1: Mifflin-St Jeor */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-blue-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">📐 Formule Mifflin-St Jeor</h2>
-          <p className="text-gray-700 mb-4">
-            Le BMR (Basal Metabolic Rate) est le nombre de calories que ton corps brûle au repos. 
-            C'est la base de tous nos calculs.
+      <div className="mx-auto max-w-2xl space-y-4 px-4 py-5">
+        {/* Mifflin-St Jeor */}
+        <Section icon={Calculator} title="Formule Mifflin-St Jeor" accent="bg-primary/15 text-primary">
+          <p className="text-sm text-muted-foreground">
+            Le BMR (Basal Metabolic Rate) est le nombre de calories que ton corps brûle au repos.
+            C&apos;est la base de tous nos calculs.
           </p>
-
-          <div className="bg-blue-50 p-4 rounded-lg mb-4 font-mono text-sm">
+          <Formula>
             <p className="mb-3">
-              <strong>Hommes:</strong><br />
-              BMR = (10 × poids_kg) + (6.25 × taille_cm) - (5 × âge) + 5
+              <strong className="text-foreground">Hommes&nbsp;:</strong>
+              <br />
+              BMR = (10 × poids_kg) + (6.25 × taille_cm) − (5 × âge) + 5
             </p>
             <p>
-              <strong>Femmes:</strong><br />
-              BMR = (10 × poids_kg) + (6.25 × taille_cm) - (5 × âge) - 161
+              <strong className="text-foreground">Femmes&nbsp;:</strong>
+              <br />
+              BMR = (10 × poids_kg) + (6.25 × taille_cm) − (5 × âge) − 161
             </p>
-          </div>
+          </Formula>
+          <CheckList
+            items={[
+              'Méthode scientifique validée cliniquement depuis 1990',
+              'Plus précise que Harris-Benedict ou Katch-McArdle',
+              'Tient compte du sexe et de l’âge',
+            ]}
+          />
+        </Section>
 
-          <p className="text-sm text-gray-600">
-            ✓ Méthode scientifique validée cliniquement depuis 1990<br />
-            ✓ Plus précise que les autres formules (Harris-Benedict, Katch-McArdle)<br />
-            ✓ Tient compte du sexe et de l'âge
+        {/* TDEE */}
+        <Section icon={Zap} title="TDEE (Dépense Énergétique Totale)" accent="bg-accent/15 text-accent">
+          <p className="text-sm text-muted-foreground">
+            Le TDEE est ton BMR multiplié par un facteur d&apos;activité qui représente ton style de vie.
           </p>
-        </section>
-
-        {/* Section 2: TDEE */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-green-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">⚡ TDEE (Dépense Énergétique Totale)</h2>
-          <p className="text-gray-700 mb-4">
-            Le TDEE est ton BMR multiplié par un facteur d'activité qui représente ton style de vie.
+          <Formula>
+            <p className="mb-2">TDEE = BMR × Facteur d&apos;activité</p>
+            <div className="my-2 border-t border-border" />
+            <p>Sédentaire&nbsp;: × 1.2</p>
+            <p>Léger&nbsp;: × 1.375</p>
+            <p className="text-primary">Modéré&nbsp;: × 1.55 ← Footballeurs</p>
+            <p>Intense&nbsp;: × 1.725</p>
+          </Formula>
+          <p className="text-sm text-muted-foreground">
+            Pour un footballeur, on prérègle 1.55 car entraînements + matchs = 3-5h d&apos;activité.
           </p>
+        </Section>
 
-          <div className="bg-green-50 p-4 rounded-lg mb-4 font-mono text-sm space-y-2">
-            <p>TDEE = BMR × Facteur d'activité</p>
-            <hr className="my-2" />
-            <p>🪑 Sédentaire: × 1.2 (bureau, peu de sport)</p>
-            <p>🚶 Léger: × 1.375 (1-3h activité/jour)</p>
-            <p>🏃 Modéré: × 1.55 <strong>← Footballeurs</strong></p>
-            <p>💪 Intense: × 1.725 ({'>'} 5h/jour, entraînement intensif)</p>
-          </div>
-
-          <p className="text-sm text-gray-600">
-            Pour un footballeur, on préréglage 1.55 car les entraînements + matchs = 3-5h d'activité.
+        {/* Calorie Cycling */}
+        <Section icon={RefreshCw} title="Calorie Cycling (Perte de poids)" accent="bg-warning/15 text-warning">
+          <p className="text-sm text-muted-foreground">
+            NutriPitch applique un déficit calorique de{' '}
+            <strong className="text-foreground">400 kcal/jour</strong> pour perdre du poids sans perdre de muscle.
           </p>
-        </section>
-
-        {/* Section 3: Calorie Cycling */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-orange-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">🔄 Calorie Cycling (Perte de Poids)</h2>
-          <p className="text-gray-700 mb-4">
-            NutriPitch applique un déficit calorique de <strong>400 kcal/jour</strong> pour perdre du poids 
-            sans perdre du muscle.
-          </p>
-
-          <div className="bg-orange-50 p-4 rounded-lg mb-4">
-            <p className="font-semibold text-gray-900 mb-2">Calcul:</p>
-            <p className="font-mono text-sm mb-3">
-              Cible Quotidienne = TDEE - 400 kcal<br />
+          <Formula>
+            <p className="mb-2 font-sans font-semibold text-foreground">Calcul</p>
+            <p className="mb-3">
+              Cible Quotidienne = TDEE − 400 kcal
+              <br />
               Cible Hebdomadaire = Cible Quotidienne × 7
             </p>
-            <p className="text-sm text-gray-600">
-              <strong>Exemple:</strong> Si ton TDEE = 2400 kcal<br />
-              → Cible quotidienne = 2000 kcal<br />
-              → Cible hebdomadaire = 14,000 kcal
+            <p className="font-sans text-xs text-muted-foreground">
+              Ex : TDEE 2400 → quotidien 2000 → hebdo 14 000 kcal
             </p>
+          </Formula>
+          <CheckList
+            items={[
+              'Objectif : ~0.45 kg par semaine',
+              'Déficit 400 kcal = sain et validé scientifiquement',
+            ]}
+          />
+          <div className="flex items-start gap-2.5 rounded-2xl border border-warning/25 bg-warning/10 p-3.5 text-sm text-foreground/90">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <span>Un déficit &gt; 500 kcal risque la perte musculaire.</span>
           </div>
+        </Section>
 
-          <div className="text-sm text-gray-600 space-y-2">
-            <div>📊 <strong>Objectif perte:</strong> ~1 livre (0.45 kg) par semaine</div>
-            <div>🎯 <strong>Déficit choisi:</strong> 400 kcal = déficit sain validé scientifiquement</div>
-            <div>⚠️ <strong>Attention:</strong> Un déficit {'>'} 500 kcal risque la perte musculaire</div>
-          </div>
-        </section>
-
-        {/* Section 4: Macros UEFA */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-purple-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">🥇 Distribution Macros (Standard UEFA)</h2>
-          <p className="text-gray-700 mb-4">
-            Pour un déficit calorique en football, la répartition des macronutriments est critique 
-            pour conserver la masse musculaire.
+        {/* Macros ISSN / ACSM */}
+        <Section icon={Award} title="Distribution Macros (ISSN / ACSM)" accent="bg-fats/15 text-fats">
+          <p className="text-sm text-muted-foreground">
+            En déficit, la répartition des macronutriments est critique pour conserver la masse musculaire.
           </p>
-
-          <div className="bg-purple-50 p-4 rounded-lg mb-4 space-y-3">
-            <div>
-              <p className="font-semibold text-gray-900">🥚 Protéines: 2.0g / kg de poids</p>
-              <p className="text-sm text-gray-600 font-mono">
-                × 4 kcal/g = Calories protéines<br />
-                Exemple: 75 kg → 150g protéines/jour = 600 kcal
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-border bg-secondary/50 p-3.5">
+              <p className="font-semibold text-protein">Protéines : 2.0g / kg</p>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                × 4 kcal/g · Ex : 75 kg → 150g = 600 kcal
               </p>
             </div>
-            <div>
-              <p className="font-semibold text-gray-900">🌰 Lipides: 1.0g / kg de poids</p>
-              <p className="text-sm text-gray-600 font-mono">
-                × 9 kcal/g = Calories lipides<br />
-                Exemple: 75 kg → 75g lipides/jour = 675 kcal
+            <div className="rounded-2xl border border-border bg-secondary/50 p-3.5">
+              <p className="font-semibold text-fats">Lipides : 1.0g / kg</p>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                × 9 kcal/g · Ex : 75 kg → 75g = 675 kcal
               </p>
             </div>
-            <div>
-              <p className="font-semibold text-gray-900">🍞 Glucides: Reste des calories</p>
-              <p className="text-sm text-gray-600 font-mono">
-                (Cible quotidienne - Protéines kcal - Lipides kcal) / 4 = Glucides g<br />
-                Exemple: (2000 - 600 - 675) / 4 = 181g glucides/jour
+            <div className="rounded-2xl border border-border bg-secondary/50 p-3.5">
+              <p className="font-semibold text-carbs">Glucides : le reste</p>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                (Cible − Prot − Lip) / 4 · Ex : (2000−600−675)/4 = 181g
               </p>
             </div>
           </div>
+        </Section>
 
-          <div className="text-sm text-gray-600 space-y-2">
-            <div>✓ <strong>Protéines élevées (2.0g/kg):</strong> Préserve le muscle en déficit</div>
-            <div>✓ <strong>Lipides modérés (1.0g/kg):</strong> Production hormonale normale</div>
-            <div>✓ <strong>Glucides souples:</strong> Adapté à l'intensité entraînement</div>
-          </div>
-        </section>
-
-        {/* Section 5: Protection musculaire */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-red-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">💪 Protection Musculaire</h2>
-          <p className="text-gray-700 mb-4">
-            Pourquoi 2.0g de protéines/kg? Parce qu'en déficit, tu risques la perte musculaire 
-            sans apport protéique suffisant.
+        {/* Protection musculaire */}
+        <Section icon={Dumbbell} title="Protection Musculaire" accent="bg-protein/15 text-protein">
+          <p className="text-sm text-muted-foreground">
+            Pourquoi 2.0g de protéines/kg&nbsp;? En déficit, tu risques la perte musculaire sans apport suffisant.
           </p>
-
-          <div className="bg-red-50 p-4 rounded-lg mb-4 space-y-3">
-            <div>
-              <p className="font-semibold text-gray-900">Sans déficit (maintenance):</p>
-              <p className="text-sm text-gray-600">1.6-1.8g protéines/kg suffit</p>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+              <span className="text-muted-foreground">Maintenance</span>
+              <span className="font-semibold text-foreground">1.6–1.8 g/kg</span>
             </div>
-            <div>
-              <p className="font-semibold text-gray-900">Avec déficit calorique:</p>
-              <p className="text-sm text-gray-600">2.0g protéines/kg = standard clinique</p>
+            <div className="flex justify-between rounded-xl border border-primary/25 bg-primary/10 px-3.5 py-2.5">
+              <span className="text-muted-foreground">Avec déficit</span>
+              <span className="font-semibold text-primary">2.0 g/kg</span>
             </div>
-            <div>
-              <p className="font-semibold text-gray-900">En déficit intense ({'>'} 500 kcal):</p>
-              <p className="text-sm text-gray-600">Jusqu'à 2.4g/kg pour athlètes</p>
-            </div>
-          </div>
-
-          <p className="text-sm text-gray-600">
-            📚 Source: Academy of Nutrition and Dietetics, International Society of Sports Nutrition
-          </p>
-        </section>
-
-        {/* Section 6: Suivi hebdomadaire */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-cyan-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">📅 Suivi Hebdomadaire</h2>
-          <p className="text-gray-700 mb-4">
-            Au lieu de gérer chaque jour individuellement, NutriPitch te donne une vue hebdomadaire.
-            Cela te permet plus de flexibilité.
-          </p>
-
-          <div className="bg-cyan-50 p-4 rounded-lg mb-4 space-y-3">
-            <div>
-              <p className="font-semibold text-gray-900">Dimanche: 1800 kcal</p>
-              <p className="text-sm text-gray-600">Repos, journée moins active</p>
-            </div>
-            <div>
-              <p className="font-semibold text-gray-900">Jeudi: 2400 kcal</p>
-              <p className="text-sm text-gray-600">Jour de match ou entraînement intense</p>
-            </div>
-            <div>
-              <p className="font-semibold text-gray-900">→ Total semaine: 14,000 kcal (cible)</p>
-              <p className="text-sm text-gray-600">✓ La flexibilité quotidienne + respect du déficit</p>
+            <div className="flex justify-between rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5">
+              <span className="text-muted-foreground">Déficit intense</span>
+              <span className="font-semibold text-foreground">jusqu&apos;à 2.4 g/kg</span>
             </div>
           </div>
-
-          <p className="text-sm text-gray-600">
-            Ce système s'appelle <strong>"Calorie Cycling"</strong> et est préféré par les athlètes 
-            car il s'adapte aux variations d'entraînement.
+          <p className="text-xs text-muted-foreground">
+            Source : Academy of Nutrition and Dietetics, International Society of Sports Nutrition
           </p>
-        </section>
+        </Section>
 
-        {/* Section 7: FAQ */}
-        <section className="bg-white rounded-lg p-6 border-l-4 border-gray-500">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">❓ Questions Fréquentes</h2>
-
-          <div className="space-y-4">
-            <div>
-              <p className="font-semibold text-gray-900">Q: Combien de temps pour voir des résultats?</p>
-              <p className="text-sm text-gray-700 mt-1">
-                R: 2-3 semaines minimum pour voir des changements. Les chiffres peuvent fluctuer avec 
-                la rétention d'eau et les cycles hormonaux.
-              </p>
+        {/* Suivi hebdomadaire */}
+        <Section icon={CalendarDays} title="Suivi Hebdomadaire" accent="bg-accent/15 text-accent">
+          <p className="text-sm text-muted-foreground">
+            Au lieu de gérer chaque jour isolément, NutriPitch raisonne à la semaine — plus de flexibilité.
+          </p>
+          <div className="space-y-2">
+            <div className="rounded-2xl border border-border bg-secondary/50 p-3.5">
+              <p className="font-semibold text-foreground">Dimanche : 1800 kcal</p>
+              <p className="text-xs text-muted-foreground">Repos, journée moins active</p>
             </div>
-
-            <div>
-              <p className="font-semibold text-gray-900">Q: Je dois adapter si je suis femme?</p>
-              <p className="text-sm text-gray-700 mt-1">
-                R: Oui, la formule Mifflin-St Jeor l'ajuste automatiquement. Les macros (protéines/lipides) 
-                restent par kg de poids.
-              </p>
+            <div className="rounded-2xl border border-border bg-secondary/50 p-3.5">
+              <p className="font-semibold text-foreground">Jeudi : 2400 kcal</p>
+              <p className="text-xs text-muted-foreground">Jour de match ou entraînement intense</p>
             </div>
-
-            <div>
-              <p className="font-semibold text-gray-900">Q: Et si j'ai un jour très actif?</p>
-              <p className="text-sm text-gray-700 mt-1">
-                R: Tu peux manger plus ce jour-là! Le système hebdomadaire permet cette flexibilité. 
-                Veille juste à rester dans le budget total.
-              </p>
-            </div>
-
-            <div>
-              <p className="font-semibold text-gray-900">Q: Les supplements protéine comptent?</p>
-              <p className="text-sm text-gray-700 mt-1">
-                R: Absolument. 30g de whey = 120 kcal + 25g protéines, à compter dans ton suivi.
-              </p>
+            <div className="rounded-2xl border border-primary/25 bg-primary/10 p-3.5">
+              <p className="font-semibold text-primary">Total semaine : 14 000 kcal</p>
+              <p className="text-xs text-muted-foreground">Flexibilité quotidienne + respect du déficit</p>
             </div>
           </div>
-        </section>
+        </Section>
+
+        {/* FAQ */}
+        <Section icon={Info} title="Questions Fréquentes" accent="bg-muted text-muted-foreground">
+          <div className="space-y-4 text-sm">
+            {[
+              {
+                q: 'Combien de temps pour voir des résultats ?',
+                a: '2-3 semaines minimum. Les chiffres fluctuent avec la rétention d’eau et les cycles hormonaux.',
+              },
+              {
+                q: 'Faut-il adapter si je suis une femme ?',
+                a: 'La formule Mifflin-St Jeor l’ajuste automatiquement. Les macros restent par kg de poids.',
+              },
+              {
+                q: 'Et si j’ai un jour très actif ?',
+                a: 'Tu peux manger plus ce jour-là ! Le système hebdomadaire le permet, tant que le budget total est respecté.',
+              },
+              {
+                q: 'Les suppléments protéinés comptent ?',
+                a: 'Absolument. 30g de whey = 120 kcal + 25g protéines, à compter dans ton suivi.',
+              },
+            ].map((item) => (
+              <div key={item.q}>
+                <p className="font-semibold text-foreground">{item.q}</p>
+                <p className="mt-1 text-muted-foreground">{item.a}</p>
+              </div>
+            ))}
+          </div>
+        </Section>
 
         {/* CTA */}
-        <div className="bg-linear-to-r from-blue-500 to-blue-600 rounded-lg p-6 text-white text-center">
-          <p className="mb-4">
-            Tu as maintenant tous les outils pour gérer ton poids de façon scientifique, 
-            sans perte musculaire.
-          </p>
-          <p className="text-sm opacity-90">
-            📊 Suivi quotidien + flexibilité hebdomadaire = succès à long terme
-          </p>
-        </div>
+        <Card className="border-primary/25 bg-primary/10">
+          <CardContent className="space-y-2 text-center">
+            <p className="text-sm text-foreground/90">
+              Tu as maintenant tous les outils pour gérer ton poids scientifiquement, sans perte musculaire.
+            </p>
+            <p className="text-xs font-medium text-primary">
+              Suivi quotidien + flexibilité hebdomadaire = succès à long terme
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   )
