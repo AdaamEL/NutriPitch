@@ -41,7 +41,9 @@ Propose des repas/quantités qui tiennent dans ce budget restant.`
         : '';
 
     const result = streamText({
-      model: google('gemini-2.0-flash'),
+      // Alias « latest » = toujours le Flash courant (évite les 404 de modèle déprécié).
+      // Surchargeable via GEMINI_MODEL si besoin.
+      model: google(process.env.GEMINI_MODEL || 'gemini-flash-latest'),
       system: `Tu es un chef cuisinier et un préparateur physique expert en football amateur.
 Ton rôle : aider l'utilisateur à atteindre ses objectifs nutritionnels avec les ingrédients
 qu'il possède. Sois direct, concret et donne toujours les macros estimées
