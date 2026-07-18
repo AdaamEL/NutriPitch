@@ -64,6 +64,29 @@ export function calculateAllNutritionTargets(
   }
 }
 
+/**
+ * Applique un objectif calorique spécifique à un jour (calorie cycling).
+ * Protéines & lipides restent constants (basés sur le poids) ; les glucides
+ * absorbent l'écart. Ne modifie pas le profil, juste la vue du jour.
+ */
+export function applyDayCalories(
+  base: NutritionTargets,
+  dayCalories: number
+): NutritionTargets {
+  const carbs_kcal =
+    dayCalories -
+    base.target_protein_g * KCAL_PER_GRAM.protein -
+    base.target_fats_g * KCAL_PER_GRAM.fat
+  const target_carbs_g = Math.max(0, Math.round(carbs_kcal / KCAL_PER_GRAM.carbs))
+  return {
+    ...base,
+    target_daily_calories: dayCalories,
+    target_weekly_calories: base.target_weekly_calories,
+    target_carbs_g,
+    daily_carbs_kcal: target_carbs_g * KCAL_PER_GRAM.carbs,
+  }
+}
+
 /** Macros restantes pour le jour (valeurs + pourcentages consommés). */
 export function calculateMacrosRemaining(
   target: { protein_g: number; carbs_g: number; fats_g: number },

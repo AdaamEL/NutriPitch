@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { calculateWeeklyProgress } from '@/utils/nutritionCalculations'
 import { fetchProfile, getEffectiveTargets } from '@/lib/profile'
+import { fetchDayTargets } from '@/lib/day-target'
 import type { DailyLog, UserProfile } from '@/types/database'
 import { TrendingUp, LoaderCircle, TriangleAlert, Check, Minus, Target } from 'lucide-react'
 import { AppHeader } from '@/components/app-header'
@@ -15,6 +16,7 @@ export function WeeklyClient() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>('')
   const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [dayTargets, setDayTargets] = useState<Record<string, number>>({})
 
   useEffect(() => {
     const fetchData = async () => {
@@ -43,6 +45,16 @@ export function WeeklyClient() {
 
         if (logsError) throw logsError
         setWeeklyLogs(logsData || [])
+
+        // Surcharges d'objectif par jour sur la fenêtre affichée (today-6 → today)
+        const windowStart = new Date()
+        windowStart.setDate(windowStart.getDate() - 6)
+        setDayTargets(
+          await fetchDayTargets(
+            windowStart.toISOString().split('T')[0],
+            today.toISOString().split('T')[0]
+          )
+        )
       } catch (err) {
         setError(err instanceof Error ? err.message : 'An error occurred')
       } finally {
@@ -88,21 +100,30 @@ export function WeeklyClient() {
     return date.toISOString().split('T')[0]
   })
 
-  // Calculate daily totals
+  const baseDaily = nutritionTargets?.target_daily_calories ?? 0
+
+  // Totaux du jour + objectif effectif du jour (surcharge de cycling sinon base)
   const dailyTotals = last7Days.map(date => ({
     date,
     calories: (logsByDate[date] || []).reduce((sum, log) => sum + log.calories, 0),
+    target: dayTargets[date] ?? baseDaily,
     dayName: new Date(date + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }),
   }))
 
-  // Weekly summary
+  // Budget hebdo = somme des objectifs du jour (cyclés), pas « objectif × 7 »
+  const weeklyTarget = dailyTotals.reduce((sum, d) => sum + d.target, 0)
+
   const weeklyProgress = calculateWeeklyProgress(
     dailyTotals.map(d => ({ calories: d.calories, date: d.date })),
-    nutritionTargets?.target_weekly_calories ?? 0
+    weeklyTarget
   )
 
-  // Max calories for scaling
-  const maxCalories = Math.max(nutritionTargets?.target_daily_calories ? nutritionTargets.target_daily_calories * 1.2 : 0, ...dailyTotals.map(d => d.calories), 1)
+  // Échelle des barres basée sur le plus grand objectif du jour
+  const maxCalories = Math.max(
+    ...dailyTotals.map(d => d.target * 1.2),
+    ...dailyTotals.map(d => d.calories),
+    1
+  )
 
   const statusMap = {
     'on-track': { label: 'Dans la cible', icon: Check, className: 'text-primary' },
@@ -111,7 +132,7 @@ export function WeeklyClient() {
   } as const
   const status = statusMap[weeklyProgress.status as keyof typeof statusMap] ?? statusMap['on-track']
   const StatusIcon = status.icon
-  const dailyTarget = nutritionTargets?.target_daily_calories ?? 0
+  const hasCycling = dailyTotals.some((d) => d.target !== baseDaily)
 
   return (
     <div className="min-h-screen pb-safe-nav">
@@ -142,7 +163,7 @@ export function WeeklyClient() {
             </div>
             <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
               <span>{weeklyProgress.week_calories} kcal consommé</span>
-              <span>{nutritionTargets?.target_weekly_calories ?? 0} kcal cible</span>
+              <span>{weeklyTarget} kcal cible</span>
             </div>
           </CardContent>
         </Card>
@@ -183,14 +204,20 @@ export function WeeklyClient() {
             <div className="space-y-3.5">
               {dailyTotals.map((day) => {
                 const percentage = (day.calories / maxCalories) * 100
-                const isTarget = Math.abs(day.calories - dailyTarget) < 100
-                const isOver = day.calories > dailyTarget
+                const isTarget = Math.abs(day.calories - day.target) < 100
+                const isOver = day.calories > day.target
                 const barColor = isTarget ? 'bg-primary' : isOver ? 'bg-warning' : 'bg-protein'
+                const isCycled = day.target !== baseDaily
                 return (
                   <div key={day.date}>
                     <div className="mb-1 flex items-center justify-between">
-                      <span className="text-sm font-semibold capitalize text-foreground">
+                      <span className="flex items-center gap-1.5 text-sm font-semibold capitalize text-foreground">
                         {day.dayName}
+                        {isCycled && (
+                          <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-primary">
+                            {day.target} kcal
+                          </span>
+                        )}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {day.calories} kcal
@@ -229,9 +256,14 @@ export function WeeklyClient() {
               <span className="grid size-9 place-items-center rounded-xl bg-primary/15 text-primary">
                 <Target className="size-4.5" aria-hidden />
               </span>
-              <span className="text-sm text-muted-foreground">Cible quotidienne</span>
+              <div>
+                <span className="text-sm text-muted-foreground">Cible quotidienne (base)</span>
+                {hasCycling && (
+                  <p className="text-[11px] text-primary">Cycling actif cette semaine</p>
+                )}
+              </div>
             </div>
-            <span className="font-bold tabular-nums text-foreground">{dailyTarget} kcal</span>
+            <span className="font-bold tabular-nums text-foreground">{baseDaily} kcal</span>
           </CardContent>
         </Card>
       </div>

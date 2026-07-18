@@ -147,6 +147,29 @@ export interface Database {
           food_favorite_id?: string | null
         }
       }
+      daily_targets: {
+        Row: {
+          user_id: string
+          target_date: string // YYYY-MM-DD
+          target_calories: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          target_date: string
+          target_calories: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          target_date?: string
+          target_calories?: number
+          created_at?: string
+          updated_at?: string
+        }
+      }
     }
     Views: Record<string, never>
     Functions: Record<string, never>
@@ -159,3 +182,4 @@ export interface Database {
 export type UserProfile = Database['public']['Tables']['user_profiles']['Row']
 export type FoodFavorite = Database['public']['Tables']['food_favorites']['Row']
 export type DailyLog = Database['public']['Tables']['daily_logs']['Row']
+export type DailyTarget = Database['public']['Tables']['daily_targets']['Row']

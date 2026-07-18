@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
-import { calculateCaloriesRemaining, calculateMacrosRemaining } from '@/utils/nutritionCalculations'
+import { calculateCaloriesRemaining, calculateMacrosRemaining, calculateAllNutritionTargets, applyDayCalories } from '@/utils/nutritionCalculations'
 import { fetchProfile, getEffectiveTargets } from '@/lib/profile'
+import { fetchDayTarget, upsertDayTarget, deleteDayTarget } from '@/lib/day-target'
 import type { FoodFavorite, DailyLog, UserProfile } from '@/types/database'
+import type { ActivityLevel } from '@/lib/nutrition/calc'
 import Link from 'next/link'
-import { LayoutDashboard, Plus, Clock, X, LoaderCircle, TriangleAlert, Settings } from 'lucide-react'
+import { LayoutDashboard, Plus, Clock, X, LoaderCircle, TriangleAlert, Settings, RotateCcw } from 'lucide-react'
 import { AppHeader } from '@/components/app-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -19,6 +21,11 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>('')
   const [profile, setProfile] = useState<UserProfile | null>(null)
+
+  // Objectif calorique du jour (calorie cycling) : surcharge optionnelle
+  const [dayOverride, setDayOverride] = useState<number | null>(null)
+  const [dayEditing, setDayEditing] = useState(false)
+  const [dayCustom, setDayCustom] = useState('')
 
   // Ajout manuel (calories requises, macros optionnelles)
   const [manualName, setManualName] = useState('')
@@ -33,7 +40,12 @@ export function DashboardClient() {
   const totalProtein = todayLogs.reduce((sum, log) => sum + log.protein_g, 0)
   const totalCarbs = todayLogs.reduce((sum, log) => sum + log.carbs_g, 0)
   const totalFats = todayLogs.reduce((sum, log) => sum + log.fats_g, 0)
-  const nutritionTargets = profile ? getEffectiveTargets(profile) : null
+  const baseTargets = profile ? getEffectiveTargets(profile) : null
+  const nutritionTargets = baseTargets
+    ? dayOverride != null
+      ? applyDayCalories(baseTargets, dayOverride)
+      : baseTargets
+    : null
 
   useEffect(() => {
     const fetchData = async () => {
@@ -52,6 +64,9 @@ export function DashboardClient() {
           return
         }
         setProfile(userProfile)
+
+        // Surcharge d'objectif pour aujourd'hui (si définie)
+        setDayOverride(await fetchDayTarget(new Date().toISOString().split('T')[0]))
 
         // Fetch favorites
         const { data: favoritesData, error: favoritesError } = await supabase
@@ -176,6 +191,30 @@ export function DashboardClient() {
     }
   }
 
+  const handleSetDayTarget = async (calories: number) => {
+    try {
+      const today = new Date().toISOString().split('T')[0]
+      await upsertDayTarget(today, calories)
+      setDayOverride(calories)
+      setDayEditing(false)
+      setDayCustom('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to set day target')
+    }
+  }
+
+  const handleResetDayTarget = async () => {
+    try {
+      const today = new Date().toISOString().split('T')[0]
+      await deleteDayTarget(today)
+      setDayOverride(null)
+      setDayEditing(false)
+      setDayCustom('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset day target')
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -220,6 +259,28 @@ export function DashboardClient() {
   const today = new Date()
   const dayName = today.toLocaleDateString('fr-FR', { weekday: 'long' })
   const dateStr = today.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+
+  // Presets de calorie cycling : objectif calculé pour chaque type de journée.
+  const dayPresets = (
+    [
+      { key: 'sedentary', label: 'Repos' },
+      { key: 'light', label: 'Léger' },
+      { key: 'moderate', label: 'Modéré' },
+      { key: 'intense', label: 'Match' },
+    ] as { key: ActivityLevel; label: string }[]
+  ).map((p) => ({
+    ...p,
+    calories: calculateAllNutritionTargets(
+      {
+        gender: profile.gender,
+        age: profile.age,
+        weight_kg: profile.weight_kg,
+        height_cm: profile.height_cm,
+        activity_level: p.key,
+      },
+      { goal_mode: 'auto', deficit: profile.daily_deficit }
+    ).target_daily_calories,
+  }))
 
   const macros = [
     {
@@ -315,6 +376,86 @@ export function DashboardClient() {
             <p className="mt-1 text-xs text-muted-foreground">
               {caloriesRemaining.percentage}% de l&apos;objectif
             </p>
+          </CardContent>
+        </Card>
+
+        {/* Objectif du jour — calorie cycling */}
+        <Card>
+          <CardContent>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight">Objectif du jour</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {dayOverride != null ? (
+                    <span className="text-primary">Ajusté · {dayOverride} kcal</span>
+                  ) : (
+                    <>Défaut du profil · {baseTargets?.target_daily_calories ?? 0} kcal</>
+                  )}
+                </p>
+              </div>
+              <button
+                onClick={() => setDayEditing((v) => !v)}
+                className="flex h-9 items-center gap-1.5 rounded-2xl border border-border px-3.5 text-sm font-semibold text-foreground transition-all hover:bg-muted active:scale-[0.97]"
+              >
+                {dayEditing ? 'Fermer' : 'Ajuster'}
+              </button>
+            </div>
+
+            {dayEditing && (
+              <div className="mt-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="grid grid-cols-2 gap-2.5">
+                  {dayPresets.map((p) => {
+                    const active = dayOverride === p.calories
+                    return (
+                      <button
+                        key={p.key}
+                        onClick={() => handleSetDayTarget(p.calories)}
+                        className={cn(
+                          'flex flex-col items-start rounded-2xl border-2 p-3 text-left transition-all active:scale-[0.98]',
+                          active
+                            ? 'border-primary bg-primary/10'
+                            : 'border-border bg-secondary/40 hover:border-muted-foreground/40'
+                        )}
+                      >
+                        <span className="text-sm font-semibold text-foreground">{p.label}</span>
+                        <span className="text-xs text-muted-foreground tabular-nums">{p.calories} kcal</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex gap-2.5">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={dayCustom}
+                    onChange={(e) => setDayCustom(e.target.value)}
+                    placeholder="Valeur perso (kcal)"
+                    className="h-11 flex-1 rounded-2xl border border-border bg-input/40 px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                  />
+                  <button
+                    onClick={() => {
+                      const v = parseInt(dayCustom, 10)
+                      if (!Number.isNaN(v) && v > 0) handleSetDayTarget(v)
+                    }}
+                    disabled={!dayCustom}
+                    className="flex h-11 items-center justify-center rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.97] disabled:opacity-40"
+                  >
+                    OK
+                  </button>
+                </div>
+
+                {dayOverride != null && (
+                  <button
+                    onClick={handleResetDayTarget}
+                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl border border-border text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-[0.98]"
+                  >
+                    <RotateCcw className="size-4" aria-hidden />
+                    Revenir à l&apos;objectif du profil
+                  </button>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
