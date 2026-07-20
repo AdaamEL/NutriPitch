@@ -6,10 +6,12 @@ import { supabase } from '@/lib/supabase'
 import { calculateCaloriesRemaining, calculateMacrosRemaining, calculateAllNutritionTargets, applyDayCalories } from '@/utils/nutritionCalculations'
 import { fetchProfile, getEffectiveTargets } from '@/lib/profile'
 import { fetchDayTarget, upsertDayTarget, deleteDayTarget } from '@/lib/day-target'
+import { fetchWaterIntake, addWater, resetWater } from '@/lib/water'
 import type { FoodFavorite, DailyLog, UserProfile } from '@/types/database'
-import type { ActivityLevel } from '@/lib/nutrition/calc'
+import { computeWaterTarget, type ActivityLevel } from '@/lib/nutrition/calc'
+import { GORGEE_ML } from '@/lib/nutrition/config'
 import Link from 'next/link'
-import { LayoutDashboard, Plus, Clock, X, LoaderCircle, TriangleAlert, Settings, RotateCcw } from 'lucide-react'
+import { LayoutDashboard, Plus, Clock, X, LoaderCircle, TriangleAlert, Settings, RotateCcw, Droplet } from 'lucide-react'
 import { AppHeader } from '@/components/app-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -26,6 +28,12 @@ export function DashboardClient() {
   const [dayOverride, setDayOverride] = useState<number | null>(null)
   const [dayEditing, setDayEditing] = useState(false)
   const [dayCustom, setDayCustom] = useState('')
+
+  // Hydratation du jour
+  const [waterMl, setWaterMl] = useState(0)
+  const [waterSaving, setWaterSaving] = useState(false)
+  const [waterCustom, setWaterCustom] = useState('')
+  const [waterGorgees, setWaterGorgees] = useState('')
 
   // Ajout manuel (calories requises, macros optionnelles)
   const [manualName, setManualName] = useState('')
@@ -67,6 +75,9 @@ export function DashboardClient() {
 
         // Surcharge d'objectif pour aujourd'hui (si définie)
         setDayOverride(await fetchDayTarget(new Date().toISOString().split('T')[0]))
+
+        // Volume d'eau déjà bu aujourd'hui
+        setWaterMl(await fetchWaterIntake(new Date().toISOString().split('T')[0]))
 
         // Fetch favorites
         const { data: favoritesData, error: favoritesError } = await supabase
@@ -215,6 +226,35 @@ export function DashboardClient() {
     }
   }
 
+  // Ajoute (ou retire) un volume d'eau ; boutons désactivés pendant l'écriture
+  // pour éviter les doubles-clics concurrents (lecture-puis-écriture non atomique).
+  const handleAddWater = async (deltaMl: number) => {
+    if (waterSaving) return
+    setWaterSaving(true)
+    try {
+      const today = new Date().toISOString().split('T')[0]
+      setWaterMl(await addWater(today, deltaMl))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add water')
+    } finally {
+      setWaterSaving(false)
+    }
+  }
+
+  const handleResetWater = async () => {
+    if (waterSaving) return
+    setWaterSaving(true)
+    try {
+      const today = new Date().toISOString().split('T')[0]
+      await resetWater(today)
+      setWaterMl(0)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset water')
+    } finally {
+      setWaterSaving(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -281,6 +321,14 @@ export function DashboardClient() {
       { goal_mode: 'auto', deficit: profile.daily_deficit }
     ).target_daily_calories,
   }))
+
+  // Type de journée effectif pour l'hydratation : si un preset de cycling est
+  // actif (calories = preset), on prend son niveau ; sinon celui du profil.
+  const activeDayPreset = dayOverride != null ? dayPresets.find((p) => p.calories === dayOverride) : undefined
+  const waterActivity: ActivityLevel = activeDayPreset?.key ?? profile.activity_level
+  const waterTarget = computeWaterTarget(profile.weight_kg, waterActivity)
+  const waterRemaining = Math.max(0, waterTarget - waterMl)
+  const waterPct = waterTarget > 0 ? Math.min(100, Math.round((waterMl / waterTarget) * 100)) : 0
 
   const macros = [
     {
@@ -456,6 +504,112 @@ export function DashboardClient() {
                 )}
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        {/* Hydratation */}
+        <Card>
+          <CardContent>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-9 place-items-center rounded-xl bg-protein/15 text-protein">
+                  <Droplet className="size-4.5" aria-hidden />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold tracking-tight">Hydratation</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    {waterMl} / {waterTarget} ml
+                    <span className="text-muted-foreground/60">
+                      {' · '}
+                      {activeDayPreset ? activeDayPreset.label.toLowerCase() : 'profil'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <span className="text-2xl font-bold tabular-nums text-foreground">{waterPct}%</span>
+            </div>
+
+            {/* Barre de progression */}
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-protein transition-all duration-500"
+                style={{ width: `${waterPct}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {waterRemaining > 0 ? `Reste ${waterRemaining} ml à boire` : 'Objectif atteint 💧'}
+            </p>
+
+            {/* Ajout */}
+            <div className="mt-4 space-y-2.5">
+              <button
+                onClick={() => handleAddWater(500)}
+                disabled={waterSaving}
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-protein/15 text-sm font-semibold text-protein transition-all hover:bg-protein/25 active:scale-[0.98] disabled:opacity-40"
+              >
+                <Droplet className="size-4" aria-hidden />
+                Bouteille +500 ml
+              </button>
+
+              <div className="flex gap-2.5">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={waterCustom}
+                  onChange={(e) => setWaterCustom(e.target.value)}
+                  placeholder="Volume libre (ml)"
+                  className="h-11 flex-1 rounded-2xl border border-border bg-input/40 px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                />
+                <button
+                  onClick={() => {
+                    const v = parseInt(waterCustom, 10)
+                    if (!Number.isNaN(v) && v > 0) {
+                      handleAddWater(v)
+                      setWaterCustom('')
+                    }
+                  }}
+                  disabled={!waterCustom || waterSaving}
+                  className="flex h-11 items-center justify-center rounded-2xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.97] disabled:opacity-40"
+                >
+                  OK
+                </button>
+              </div>
+
+              <div className="flex gap-2.5">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={waterGorgees}
+                  onChange={(e) => setWaterGorgees(e.target.value)}
+                  placeholder={`Gorgées (~${GORGEE_ML} ml pièce)`}
+                  className="h-11 flex-1 rounded-2xl border border-border bg-input/40 px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-2 focus:ring-ring/40"
+                />
+                <button
+                  onClick={() => {
+                    const n = parseInt(waterGorgees, 10)
+                    if (!Number.isNaN(n) && n > 0) {
+                      handleAddWater(n * GORGEE_ML)
+                      setWaterGorgees('')
+                    }
+                  }}
+                  disabled={!waterGorgees || waterSaving}
+                  className="flex h-11 items-center justify-center rounded-2xl bg-secondary px-4 text-sm font-semibold text-foreground transition-all hover:bg-muted active:scale-[0.97] disabled:opacity-40"
+                >
+                  Ajouter
+                </button>
+              </div>
+
+              {waterMl > 0 && (
+                <button
+                  onClick={handleResetWater}
+                  disabled={waterSaving}
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl border border-border text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground active:scale-[0.98] disabled:opacity-40"
+                >
+                  <RotateCcw className="size-4" aria-hidden />
+                  Réinitialiser
+                </button>
+              )}
+            </div>
           </CardContent>
         </Card>
 

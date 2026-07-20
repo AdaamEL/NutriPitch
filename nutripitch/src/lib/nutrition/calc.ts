@@ -14,6 +14,8 @@ import {
   KCAL_PER_GRAM,
   MIFFLIN_ST_JEOR,
   PROTEIN_G_PER_KG,
+  WATER_ACTIVITY_BONUS_ML,
+  WATER_ML_PER_KG,
   type ActivityLevel,
   type Gender,
 } from './config'
@@ -98,6 +100,14 @@ export function computeTargets(
     target_weekly_calories: target_daily_calories * DAYS_PER_WEEK,
     ...macros,
   }
+}
+
+/**
+ * Cible d'hydratation du jour (en ml) : poids × ml/kg + bonus selon le type
+ * de journée (repos/léger/modéré/match). Fonction pure, testable.
+ */
+export function computeWaterTarget(weight_kg: number, activity: ActivityLevel): number {
+  return Math.round(weight_kg * WATER_ML_PER_KG + WATER_ACTIVITY_BONUS_ML[activity])
 }
 
 /**
