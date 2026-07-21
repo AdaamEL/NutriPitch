@@ -170,6 +170,29 @@ export interface Database {
           updated_at?: string
         }
       }
+      daily_water: {
+        Row: {
+          user_id: string
+          water_date: string // YYYY-MM-DD
+          water_ml: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          water_date: string
+          water_ml: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          water_date?: string
+          water_ml?: number
+          created_at?: string
+          updated_at?: string
+        }
+      }
     }
     Views: Record<string, never>
     Functions: Record<string, never>
@@ -183,3 +206,4 @@ export type UserProfile = Database['public']['Tables']['user_profiles']['Row']
 export type FoodFavorite = Database['public']['Tables']['food_favorites']['Row']
 export type DailyLog = Database['public']['Tables']['daily_logs']['Row']
 export type DailyTarget = Database['public']['Tables']['daily_targets']['Row']
+export type DailyWater = Database['public']['Tables']['daily_water']['Row']

@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { calculateWeeklyProgress } from '@/utils/nutritionCalculations'
+import { calculateWeeklyProgress, calculateAllNutritionTargets } from '@/utils/nutritionCalculations'
 import { fetchProfile, getEffectiveTargets } from '@/lib/profile'
 import { fetchDayTargets } from '@/lib/day-target'
+import { fetchWaterIntakes } from '@/lib/water'
+import { computeWaterTarget, type ActivityLevel } from '@/lib/nutrition/calc'
 import type { DailyLog, UserProfile } from '@/types/database'
-import { TrendingUp, LoaderCircle, TriangleAlert, Check, Minus, Target } from 'lucide-react'
+import { TrendingUp, LoaderCircle, TriangleAlert, Check, Minus, Target, Droplet } from 'lucide-react'
 import { AppHeader } from '@/components/app-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -17,6 +19,7 @@ export function WeeklyClient() {
   const [error, setError] = useState<string>('')
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [dayTargets, setDayTargets] = useState<Record<string, number>>({})
+  const [dayWater, setDayWater] = useState<Record<string, number>>({})
 
   useEffect(() => {
     const fetchData = async () => {
@@ -46,15 +49,13 @@ export function WeeklyClient() {
         if (logsError) throw logsError
         setWeeklyLogs(logsData || [])
 
-        // Surcharges d'objectif par jour sur la fenêtre affichée (today-6 → today)
+        // Surcharges d'objectif + eau bue par jour sur la fenêtre (today-6 → today)
         const windowStart = new Date()
         windowStart.setDate(windowStart.getDate() - 6)
-        setDayTargets(
-          await fetchDayTargets(
-            windowStart.toISOString().split('T')[0],
-            today.toISOString().split('T')[0]
-          )
-        )
+        const winStart = windowStart.toISOString().split('T')[0]
+        const winEnd = today.toISOString().split('T')[0]
+        setDayTargets(await fetchDayTargets(winStart, winEnd))
+        setDayWater(await fetchWaterIntakes(winStart, winEnd))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'An error occurred')
       } finally {
@@ -102,13 +103,50 @@ export function WeeklyClient() {
 
   const baseDaily = nutritionTargets?.target_daily_calories ?? 0
 
-  // Totaux du jour + objectif effectif du jour (surcharge de cycling sinon base)
-  const dailyTotals = last7Days.map(date => ({
-    date,
-    calories: (logsByDate[date] || []).reduce((sum, log) => sum + log.calories, 0),
-    target: dayTargets[date] ?? baseDaily,
-    dayName: new Date(date + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }),
+  // Presets de cycling (calories → type de jour) : sert à retrouver le « type »
+  // d'un jour à partir de sa surcharge calorique, et donc sa cible d'eau.
+  const dayPresets = (
+    [
+      { key: 'sedentary', label: 'Repos' },
+      { key: 'light', label: 'Léger' },
+      { key: 'moderate', label: 'Modéré' },
+      { key: 'intense', label: 'Match' },
+    ] as { key: ActivityLevel; label: string }[]
+  ).map((p) => ({
+    ...p,
+    calories: calculateAllNutritionTargets(
+      {
+        gender: profile.gender,
+        age: profile.age,
+        weight_kg: profile.weight_kg,
+        height_cm: profile.height_cm,
+        activity_level: p.key,
+      },
+      { goal_mode: 'auto', deficit: profile.daily_deficit }
+    ).target_daily_calories,
   }))
+
+  // Totaux du jour + objectif effectif + type de jour + hydratation.
+  const dailyTotals = last7Days.map(date => {
+    const override = dayTargets[date]
+    const preset = override != null ? dayPresets.find((p) => p.calories === override) : undefined
+    const activity: ActivityLevel = preset?.key ?? profile.activity_level
+    return {
+      date,
+      calories: (logsByDate[date] || []).reduce((sum, log) => sum + log.calories, 0),
+      target: override ?? baseDaily,
+      typeLabel: preset?.label ?? null,
+      water: dayWater[date] ?? 0,
+      waterTarget: computeWaterTarget(profile.weight_kg, activity),
+      dayName: new Date(date + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }),
+    }
+  })
+
+  // Hydratation de la semaine (bu vs cible cumulés)
+  const weekWater = dailyTotals.reduce((sum, d) => sum + d.water, 0)
+  const weekWaterTarget = dailyTotals.reduce((sum, d) => sum + d.waterTarget, 0)
+  const weekWaterPct =
+    weekWaterTarget > 0 ? Math.min(100, Math.round((weekWater / weekWaterTarget) * 100)) : 0
 
   // Budget hebdo = somme des objectifs du jour (cyclés), pas « objectif × 7 »
   const weeklyTarget = dailyTotals.reduce((sum, d) => sum + d.target, 0)
@@ -116,13 +154,6 @@ export function WeeklyClient() {
   const weeklyProgress = calculateWeeklyProgress(
     dailyTotals.map(d => ({ calories: d.calories, date: d.date })),
     weeklyTarget
-  )
-
-  // Échelle des barres basée sur le plus grand objectif du jour
-  const maxCalories = Math.max(
-    ...dailyTotals.map(d => d.target * 1.2),
-    ...dailyTotals.map(d => d.calories),
-    1
   )
 
   const statusMap = {
@@ -197,17 +228,50 @@ export function WeeklyClient() {
           </Card>
         </div>
 
+        {/* Hydratation de la semaine */}
+        <Card>
+          <CardContent className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-9 place-items-center rounded-xl bg-protein/15 text-protein">
+                  <Droplet className="size-4.5" aria-hidden />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold tracking-tight">Hydratation</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    {(weekWater / 1000).toFixed(1)} / {(weekWaterTarget / 1000).toFixed(1)} L cette semaine
+                  </p>
+                </div>
+              </div>
+              <span className="text-sm font-semibold text-protein tabular-nums">{weekWaterPct}%</span>
+            </div>
+            <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-protein transition-all duration-700"
+                style={{ width: `${weekWaterPct}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+              <span>Moyenne {Math.round(weekWater / 7)} ml/jour</span>
+              <span>Cible {Math.round(weekWaterTarget / 7)} ml/jour</span>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Graphique quotidien */}
         <Card>
           <CardContent>
             <h2 className="mb-4 text-base font-semibold tracking-tight">Consommation quotidienne</h2>
             <div className="space-y-3.5">
               {dailyTotals.map((day) => {
-                const percentage = (day.calories / maxCalories) * 100
+                // Remplissage relatif à la cible DU JOUR (cyclée), pas au max
+                // global : un jour repos à sa cible se remplit comme un jour match.
+                const percentage = day.target > 0 ? (day.calories / day.target) * 100 : 0
                 const isTarget = Math.abs(day.calories - day.target) < 100
                 const isOver = day.calories > day.target
                 const barColor = isTarget ? 'bg-primary' : isOver ? 'bg-warning' : 'bg-protein'
                 const isCycled = day.target !== baseDaily
+                const waterPct = day.waterTarget > 0 ? (day.water / day.waterTarget) * 100 : 0
                 return (
                   <div key={day.date}>
                     <div className="mb-1 flex items-center justify-between">
@@ -215,7 +279,7 @@ export function WeeklyClient() {
                         {day.dayName}
                         {isCycled && (
                           <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-primary">
-                            {day.target} kcal
+                            {day.typeLabel ?? `${day.target} kcal`}
                           </span>
                         )}
                       </span>
@@ -228,6 +292,19 @@ export function WeeklyClient() {
                         className={cn('h-full rounded-lg transition-all duration-700', barColor)}
                         style={{ width: `${Math.max(2, Math.min(100, percentage))}%` }}
                       />
+                    </div>
+                    {/* Mini-barre hydratation */}
+                    <div className="mt-1 flex items-center gap-2">
+                      <Droplet className="size-3 shrink-0 text-protein" aria-hidden />
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full bg-protein transition-all duration-700"
+                          style={{ width: `${Math.max(day.water > 0 ? 3 : 0, Math.min(100, waterPct))}%` }}
+                        />
+                      </div>
+                      <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
+                        {day.water}/{day.waterTarget} ml
+                      </span>
                     </div>
                   </div>
                 )

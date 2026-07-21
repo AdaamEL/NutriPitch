@@ -177,6 +177,31 @@
   .h-safe-top {
     height: env(safe-area-inset-top);
   }
+
+  /* Barre de progression indéterminée (coach « réfléchit ») : un segment
+     glisse en boucle. Pas de % réel — le streaming LLM n'a pas de longueur
+     connue à l'avance. */
+  .progress-indeterminate {
+    position: relative;
+    overflow: hidden;
+  }
+  .progress-indeterminate::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--primary);
+    animation: coach-indeterminate 1.15s ease-in-out infinite;
+  }
+  @keyframes coach-indeterminate {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
 }
 
 /* Respecte prefers-reduced-motion : coupe les animations d'entrée */

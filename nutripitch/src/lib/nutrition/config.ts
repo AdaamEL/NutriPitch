@@ -52,3 +52,18 @@ export const MIFFLIN_ST_JEOR = {
 } as const
 
 export const DAYS_PER_WEEK = 7
+
+/**
+ * Hydratation. Cible = poids × WATER_ML_PER_KG + bonus selon le type de jour
+ * (transpiration à l'effort). Source : recommandations de nutrition sportive.
+ */
+// 25 ml/kg = eau de BOISSON (le reste des besoins vient de l'alimentation).
+export const WATER_ML_PER_KG = 25
+export const WATER_ACTIVITY_BONUS_ML: Record<ActivityLevel, number> = {
+  sedentary: 0, // repos
+  light: 300, // léger
+  moderate: 600, // modéré (entraînement)
+  intense: 1000, // match / intense
+}
+/** Volume estimé d'une gorgée (ml), pour l'ajout « à la louche ». */
+export const GORGEE_ML = 30
