@@ -23,6 +23,28 @@ export async function fetchWaterIntake(date: string): Promise<number> {
   return (data as { water_ml: number } | null)?.water_ml ?? 0
 }
 
+/** Volumes bus sur une plage de dates → map { 'YYYY-MM-DD': ml }. */
+export async function fetchWaterIntakes(
+  startDate: string,
+  endDate: string
+): Promise<Record<string, number>> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return {}
+
+  const { data, error } = await supabase
+    .from('daily_water')
+    .select('water_date, water_ml')
+    .eq('user_id', user.id)
+    .gte('water_date', startDate)
+    .lte('water_date', endDate)
+
+  if (error) throw error
+  const rows = (data ?? []) as { water_date: string; water_ml: number }[]
+  return Object.fromEntries(rows.map((r) => [r.water_date, r.water_ml]))
+}
+
 /**
  * Ajoute (ou retire si négatif) un volume au compteur du jour, jamais < 0.
  * Lecture-puis-écriture : suffisant pour un usage mono-utilisateur ; on désactive
